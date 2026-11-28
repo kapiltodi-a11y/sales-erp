@@ -3021,6 +3021,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             address: ''
         },
         ocrRawText: '',
+        visitingCardAddress: '',
+        currentEditingVisit: null,
         misSelectedPeriod: 'ALL'
     };
     window.State = State;
@@ -4965,6 +4967,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         const contactPersonEmailInput = document.getElementById('contactPersonEmailInput');
         const pincodeInput = document.getElementById('pincodeInput');
         const addressOptionAInput = document.getElementById('addressOptionAInput');
+        const addressOptionASource = document.getElementById('addressOptionASource');
+        const addressOptionAHint = document.getElementById('addressOptionAHint');
 
         if (parsed.companyName && businessNameInput) {
             businessNameInput.value = parsed.companyName;
@@ -4982,9 +4986,88 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         if (parsed.pincode && pincodeInput && !pincodeInput.value) {
             pincodeInput.value = parsed.pincode;
         }
-        if (parsed.address && addressOptionAInput && !addressOptionAInput.value) {
-            addressOptionAInput.value = parsed.address;
+        if (parsed.address) {
+            State.visitingCardAddress = parsed.address;
+            if (addressOptionASource) {
+                addressOptionASource.value = 'card';
+            }
+            if (addressOptionAInput) {
+                addressOptionAInput.value = parsed.address;
+                addressOptionAInput.disabled = false;
+                addressOptionAInput.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                addressOptionAInput.classList.add('bg-white', 'text-slate-800');
+            }
+            if (addressOptionAHint) {
+                addressOptionAHint.textContent = '📇 Address auto-picked from visiting card OCR.';
+                addressOptionAHint.className = 'text-[11px] text-emerald-600 font-medium mt-1';
+                addressOptionAHint.classList.remove('hidden');
+            }
         }
+    }
+
+    // --------------------------------------------------------------------------
+    // OPTION A: ADDRESS SOURCE CONTROLLER (Visiting Card / Manual / No Address)
+    // --------------------------------------------------------------------------
+    function setupAddressOptionA() {
+        const sourceSelect = document.getElementById('addressOptionASource');
+        const input = document.getElementById('addressOptionAInput');
+        const hint = document.getElementById('addressOptionAHint');
+
+        if (!sourceSelect || !input) return;
+
+        function updateAddressOptionAState() {
+            const mode = sourceSelect.value;
+            if (mode === 'none') {
+                // If "No Address" selected: disable manual address input
+                input.value = 'No Address';
+                input.disabled = true;
+                input.classList.remove('bg-white', 'text-slate-800');
+                input.classList.add('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                if (hint) {
+                    hint.textContent = '🚫 "No Address" selected. Manual address input is disabled.';
+                    hint.className = 'text-[11px] text-amber-600 font-medium mt-1';
+                    hint.classList.remove('hidden');
+                }
+            } else if (mode === 'card') {
+                input.disabled = false;
+                input.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                input.classList.add('bg-white', 'text-slate-800');
+                const cardAddr = State.visitingCardAddress || (State.extractedOcrData && State.extractedOcrData.address) || '';
+                if (cardAddr) {
+                    input.value = cardAddr;
+                    if (hint) {
+                        hint.textContent = '📇 Address auto-picked from visiting card OCR.';
+                        hint.className = 'text-[11px] text-emerald-600 font-medium mt-1';
+                        hint.classList.remove('hidden');
+                    }
+                } else {
+                    if (input.value === 'No Address') input.value = '';
+                    input.placeholder = 'Upload or scan visiting card above to auto-detect address...';
+                    if (hint) {
+                        hint.textContent = 'ℹ️ Scan or upload visiting card above to auto-extract address, or select "Type Address Manually".';
+                        hint.className = 'text-[11px] text-slate-500 mt-1';
+                        hint.classList.remove('hidden');
+                    }
+                }
+            } else if (mode === 'manual') {
+                input.disabled = false;
+                input.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                input.classList.add('bg-white', 'text-slate-800');
+                if (input.value === 'No Address') {
+                    input.value = '';
+                }
+                input.placeholder = 'Street address, building, road, area...';
+                if (hint) {
+                    hint.textContent = '✍️ Type manual address if not available on card.';
+                    hint.className = 'text-[11px] text-slate-500 mt-1';
+                    hint.classList.remove('hidden');
+                }
+                input.focus();
+            }
+        }
+
+        sourceSelect.addEventListener('change', updateAddressOptionAState);
+        updateAddressOptionAState();
     }
 
     // --------------------------------------------------------------------------
@@ -5133,7 +5216,13 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
             const businessName = safeStr(document.getElementById('businessNameInput')?.value);
             const area = safeStr(document.getElementById('areaInput')?.value);
-            const addressOptionA = safeStr(document.getElementById('addressOptionAInput')?.value);
+            const addressOptionASource = document.getElementById('addressOptionASource')?.value || 'card';
+            let addressOptionA = '';
+            if (addressOptionASource === 'none') {
+                addressOptionA = 'No Address';
+            } else {
+                addressOptionA = safeStr(document.getElementById('addressOptionAInput')?.value);
+            }
             const addressOptionB = safeStr(document.getElementById('addressOptionBInput')?.value);
             const visitTime = document.getElementById('visitTimeInput')?.value;
             const contactPersonName = safeStr(document.getElementById('contactPersonNameInput')?.value);
@@ -5156,6 +5245,12 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             if (!area) {
                 alert('⚠️ Area is mandatory!\n\nPlease enter the Area name before submitting.');
                 document.getElementById('areaInput')?.focus();
+                return;
+            }
+
+            if (addressOptionASource !== 'none' && !addressOptionA) {
+                alert('⚠️ Option A Address is required!\n\nPlease enter the address or select "No Address" from the Option A dropdown if no address is available.');
+                document.getElementById('addressOptionAInput')?.focus();
                 return;
             }
 
@@ -5318,8 +5413,22 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 State.visitingCardFrontFile = null;
                 State.visitingCardBackFile = null;
                 State.officePhotoFile = null;
+                State.visitingCardAddress = '';
                 State.ocrRawText = '';
                 State.extractedOcrData = { companyName: '', contactPerson: '', phone: '', email: '', pincode: '', address: '', designation: '', area: '', reference_of: '' };
+
+                const optASource = document.getElementById('addressOptionASource');
+                const optAInput = document.getElementById('addressOptionAInput');
+                const optAHint = document.getElementById('addressOptionAHint');
+                if (optASource) optASource.value = 'card';
+                if (optAInput) {
+                    optAInput.value = '';
+                    optAInput.disabled = false;
+                    optAInput.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
+                    optAInput.classList.add('bg-white', 'text-slate-800');
+                    optAInput.placeholder = 'Street address, building, road, area...';
+                }
+                if (optAHint) optAHint.classList.add('hidden');
 
                 // Cleanly reset duplicate warning & badge states
                 document.getElementById('businessNameStatusBadge')?.classList.add('hidden');
@@ -5885,8 +5994,56 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const remarksInput = document.getElementById('editRemarksInput');
             if (remarksInput) remarksInput.value = visit.remarks || '';
 
-            const addrAInput = document.getElementById('editAddressOptionAInput');
-            if (addrAInput) addrAInput.value = visit.address_option_a || visit.client_address || '';
+            State.currentEditingVisit = visit;
+
+            const addrA = visit.address_option_a || visit.client_address || '';
+            const editSourceSelect = document.getElementById('editAddressOptionASource');
+            const editAddrInput = document.getElementById('editAddressOptionAInput');
+            const editAddrHint = document.getElementById('editAddressOptionAHint');
+
+            const isNoAddr = !addrA || addrA.trim().toLowerCase() === 'no address';
+            const cardAddr = (visit.ocr_extracted_data && visit.ocr_extracted_data.address) || '';
+
+            if (isNoAddr) {
+                if (editSourceSelect) editSourceSelect.value = 'none';
+                if (editAddrInput) {
+                    editAddrInput.value = 'No Address';
+                    editAddrInput.disabled = true;
+                    editAddrInput.classList.remove('bg-slate-50', 'text-slate-800');
+                    editAddrInput.classList.add('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                }
+                if (editAddrHint) {
+                    editAddrHint.textContent = '🚫 "No Address" selected. Manual address input is disabled.';
+                    editAddrHint.className = 'text-[11px] text-amber-600 font-medium mt-1';
+                    editAddrHint.classList.remove('hidden');
+                }
+            } else if (cardAddr && addrA.trim() === cardAddr.trim()) {
+                if (editSourceSelect) editSourceSelect.value = 'card';
+                if (editAddrInput) {
+                    editAddrInput.value = addrA;
+                    editAddrInput.disabled = false;
+                    editAddrInput.classList.remove('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                    editAddrInput.classList.add('bg-slate-50', 'text-slate-800');
+                }
+                if (editAddrHint) {
+                    editAddrHint.textContent = '📇 Address from visiting card OCR.';
+                    editAddrHint.className = 'text-[11px] text-emerald-600 font-medium mt-1';
+                    editAddrHint.classList.remove('hidden');
+                }
+            } else {
+                if (editSourceSelect) editSourceSelect.value = 'manual';
+                if (editAddrInput) {
+                    editAddrInput.value = addrA;
+                    editAddrInput.disabled = false;
+                    editAddrInput.classList.remove('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                    editAddrInput.classList.add('bg-slate-50', 'text-slate-800');
+                }
+                if (editAddrHint) {
+                    editAddrHint.textContent = '✍️ Manual address entry.';
+                    editAddrHint.className = 'text-[11px] text-slate-500 mt-1';
+                    editAddrHint.classList.remove('hidden');
+                }
+            }
 
             // Reset replacement files
             State.editVisitingCardFrontFile = null;
@@ -5937,10 +6094,68 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         State.editVisitingCardFrontFile = null;
         State.editVisitingCardBackFile = null;
         State.editOfficePhotoFile = null;
+        State.currentEditingVisit = null;
     }
 
     function setupEditVisitModal() {
         setupEditMeetingStatusSelect();
+
+        // Address Source Dropdown Controller for Edit Modal
+        const editSourceSelect = document.getElementById('editAddressOptionASource');
+        const editAddrInput = document.getElementById('editAddressOptionAInput');
+        const editAddrHint = document.getElementById('editAddressOptionAHint');
+
+        editSourceSelect?.addEventListener('change', () => {
+            const mode = editSourceSelect.value;
+            if (mode === 'none') {
+                if (editAddrInput) {
+                    editAddrInput.value = 'No Address';
+                    editAddrInput.disabled = true;
+                    editAddrInput.classList.remove('bg-slate-50', 'text-slate-800');
+                    editAddrInput.classList.add('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                }
+                if (editAddrHint) {
+                    editAddrHint.textContent = '🚫 "No Address" selected. Manual address input is disabled.';
+                    editAddrHint.className = 'text-[11px] text-amber-600 font-medium mt-1';
+                    editAddrHint.classList.remove('hidden');
+                }
+            } else if (mode === 'card') {
+                if (editAddrInput) {
+                    editAddrInput.disabled = false;
+                    editAddrInput.classList.remove('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                    editAddrInput.classList.add('bg-slate-50', 'text-slate-800');
+                    const cAddr = (State.currentEditingVisit?.ocr_extracted_data?.address) || '';
+                    if (cAddr) {
+                        editAddrInput.value = cAddr;
+                        if (editAddrHint) {
+                            editAddrHint.textContent = '📇 Address auto-picked from visiting card OCR.';
+                            editAddrHint.className = 'text-[11px] text-emerald-600 font-medium mt-1';
+                            editAddrHint.classList.remove('hidden');
+                        }
+                    } else {
+                        if (editAddrInput.value === 'No Address') editAddrInput.value = '';
+                        if (editAddrHint) {
+                            editAddrHint.textContent = 'ℹ️ No visiting card OCR address found on this record. You can type manually.';
+                            editAddrHint.className = 'text-[11px] text-slate-500 mt-1';
+                            editAddrHint.classList.remove('hidden');
+                        }
+                    }
+                }
+            } else if (mode === 'manual') {
+                if (editAddrInput) {
+                    editAddrInput.disabled = false;
+                    editAddrInput.classList.remove('bg-slate-200/60', 'text-slate-400', 'cursor-not-allowed');
+                    editAddrInput.classList.add('bg-slate-50', 'text-slate-800');
+                    if (editAddrInput.value === 'No Address') editAddrInput.value = '';
+                    if (editAddrHint) {
+                        editAddrHint.textContent = '✍️ Type manual address.';
+                        editAddrHint.className = 'text-[11px] text-slate-500 mt-1';
+                        editAddrHint.classList.remove('hidden');
+                    }
+                    editAddrInput.focus();
+                }
+            }
+        });
 
         // Photo file replacement handlers
         const frontInput = document.getElementById('editVisitingCardFrontInput');
@@ -5995,7 +6210,13 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const followUpDate = document.getElementById('editFollowupDateInput')?.value || null;
             const referenceOf = safeStr(document.getElementById('editReferenceOfInput')?.value);
             const remarks = safeStr(document.getElementById('editRemarksInput')?.value);
-            const addressOptionA = safeStr(document.getElementById('editAddressOptionAInput')?.value);
+            const editAddrSource = document.getElementById('editAddressOptionASource')?.value || 'manual';
+            let addressOptionA = '';
+            if (editAddrSource === 'none') {
+                addressOptionA = 'No Address';
+            } else {
+                addressOptionA = safeStr(document.getElementById('editAddressOptionAInput')?.value);
+            }
 
             if (!businessName) {
                 alert('Business Name is required.');
@@ -6006,6 +6227,12 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             if (!area) {
                 alert('⚠️ Area is mandatory!\n\nPlease enter the Area name before saving.');
                 document.getElementById('editAreaInput')?.focus();
+                return;
+            }
+
+            if (editAddrSource !== 'none' && !addressOptionA) {
+                alert('⚠️ Option A Address is required!\n\nPlease enter the address or select "No Address" from the Option A dropdown if no address is available.');
+                document.getElementById('editAddressOptionAInput')?.focus();
                 return;
             }
 
@@ -7351,6 +7578,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         setupVisitingCardUpload();
         setupOfficePhotoUpload();
         setupMeetingStatusSelect();
+        setupAddressOptionA();
         setupEditVisitModal();
         updateAreaDatalists();
         setupVisitFormSubmission();

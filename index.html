@@ -357,15 +357,28 @@
                     </div>
 
                     <!-- Option A: Visiting Card / Manual Address -->
-                    <div>
-                        <div class="flex items-center justify-between mb-1">
-                            <label class="block text-xs font-semibold text-slate-700" for="addressOptionAInput">
-                                Option A: Visiting Card / Manual Address *
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-semibold text-slate-700" for="addressOptionASource">
+                                Option A: Visiting Card / Manual Address
                             </label>
-                            <span class="text-[11px] text-slate-500">(From card or typed manually)</span>
+                            <span class="text-[11px] text-slate-500">(Card OCR / Manual / No Address)</span>
                         </div>
-                        <textarea id="addressOptionAInput" required rows="2" placeholder="Street address, building, road, area..."
-                            class="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                        
+                        <!-- Address Source Dropdown -->
+                        <div>
+                            <select id="addressOptionASource" class="w-full p-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 shadow-sm cursor-pointer transition-all">
+                                <option value="card">📇 Address from Visiting Card</option>
+                                <option value="manual">✍️ Type Address Manually</option>
+                                <option value="none">🚫 No Address</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <textarea id="addressOptionAInput" rows="2" placeholder="Street address, building, road, area..."
+                                class="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all"></textarea>
+                            <p id="addressOptionAHint" class="text-[11px] text-slate-500 mt-1 hidden"></p>
+                        </div>
                     </div>
 
                     <!-- Option B: GPS Auto-Picked Location (Locked / Tamper-Proof) -->
@@ -2210,12 +2223,25 @@
                 </div>
 
                 <!-- Address Option A (Visiting Card / Manual) -->
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1" for="editAddressOptionAInput">
-                        Address (Option A: Visiting Card / Manual)
-                    </label>
-                    <textarea id="editAddressOptionAInput" rows="2" placeholder="Street address..."
-                        class="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-semibold text-slate-700" for="editAddressOptionASource">
+                            Address (Option A: Visiting Card / Manual)
+                        </label>
+                        <span class="text-[11px] text-slate-500">(Card / Manual / None)</span>
+                    </div>
+                    <div>
+                        <select id="editAddressOptionASource" class="w-full p-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 shadow-sm cursor-pointer transition-all">
+                            <option value="card">📇 Address from Visiting Card</option>
+                            <option value="manual">✍️ Type Address Manually</option>
+                            <option value="none">🚫 No Address</option>
+                        </select>
+                    </div>
+                    <div>
+                        <textarea id="editAddressOptionAInput" rows="2" placeholder="Street address..."
+                            class="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"></textarea>
+                        <p id="editAddressOptionAHint" class="text-[11px] text-slate-500 mt-1 hidden"></p>
+                    </div>
                 </div>
 
                 <!-- Photo Attachments Management -->
@@ -2277,6 +2303,6 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=2.7.5"></script>
+    <script src="js/app.js?v=2.7.6"></script>
 </body>
 </html>
