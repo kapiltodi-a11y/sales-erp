@@ -2123,9 +2123,6 @@
                 if (filters.status === 'Positive') {
                     return s === 'Positive' || s === 'Successful Closed';
                 }
-                if (filters.status === 'Order in Pipeline') {
-                    return s === 'Order in Pipeline';
-                }
                 if (filters.status === 'Meet Again') {
                     return s === 'Meet Again' || s === 'Follow-up Required';
                 }
@@ -2593,7 +2590,6 @@
         // 1. SHEET 1: Performance Summary & Scorecard
         const totalVisits = visits.length;
         const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed').length;
-        const pipeline = visits.filter(v => v.status === 'Order in Pipeline').length;
         const followups = visits.filter(v => v.status === 'Meet Again' || v.status === 'Follow-up Required').length;
         const conversionRate = totalVisits > 0 ? ((closed / totalVisits) * 100).toFixed(1) + '%' : '0%';
         const commonVisits = visits.filter(v => State.commonAccountsMap && State.commonAccountsMap.has(normalizeBusinessName(v.business_name || v.client_name)));
@@ -2612,7 +2608,6 @@
             ['EXECUTIVE METRICS & KPIS', 'VALUE'],
             ['Total Client Visits Completed:', totalVisits],
             ['Deals Successfully Closed (Won):', closed],
-            ['Orders in Pipeline (Expected Deals):', pipeline],
             ['Follow-up Pipeline in Progress:', followups],
             ['Conversion Efficiency Rate:', conversionRate],
             ['Common Business Accounts (Cross-Rep):', commonVisits.length]
@@ -2665,7 +2660,7 @@
                 v.contact_person_email || '',
                 refStr,
                 v.pincode || '',
-                v.follow_up_date ? `${v.follow_up_date} at 11:30 AM` : (statusClean === 'Positive' ? 'Deal Finalized' : (statusClean === 'Order in Pipeline' ? 'Order in Pipeline' : '')),
+                v.follow_up_date ? `${v.follow_up_date} at 11:30 AM` : (statusClean === 'Positive' ? 'Deal Finalized' : ''),
                 v.address_option_a || v.client_address || '',
                 v.address_option_b || v.location_address || '',
                 (v.latitude && v.longitude) ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '',
@@ -5246,7 +5241,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             }
 
             if (!status) {
-                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Order in Pipeline, Meet Again, or Negative.');
+                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, or Negative.');
                 statusSelect?.focus();
                 return;
             }
@@ -5313,11 +5308,6 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                         window.confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
                     }
                     alert(`Positive Visit Recorded! Visit for "${businessName}" saved successfully.`);
-                } else if (status === 'Order in Pipeline') {
-                    if (window.confetti) {
-                        window.confetti({ particleCount: 90, spread: 60, origin: { y: 0.6 } });
-                    }
-                    alert(`Order in Pipeline Recorded! Visit for "${businessName}" saved successfully.`);
                 } else if ((status === 'Meet Again' || status === 'Follow-up Required') && followUpDate) {
                     // Trigger the 11:30 AM Follow-Up Reminder Modal
                     const reminderModal = document.getElementById('followupReminderModal');
@@ -5669,10 +5659,6 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 statusBadgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
                 statusIcon = 'check-circle-2';
                 displayStatus = 'Positive';
-            } else if (displayStatus === 'Order in Pipeline') {
-                statusBadgeClass = 'bg-amber-50 text-amber-700 border border-amber-200';
-                statusIcon = 'trending-up';
-                displayStatus = 'Order in Pipeline';
             } else if (displayStatus === 'Meet Again' || displayStatus === 'Follow-up Required') {
                 statusBadgeClass = 'bg-blue-50 text-blue-700 border border-blue-200';
                 statusIcon = 'clock';
