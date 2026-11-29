@@ -91,9 +91,13 @@
         if (ocr && typeof ocr === 'object') {
             if (!v.area && ocr.area) v.area = String(ocr.area).trim();
             if (!v.reference_of && ocr.reference_of) v.reference_of = String(ocr.reference_of).trim();
+            if (!v.sub_status && ocr.sub_status) v.sub_status = String(ocr.sub_status).trim();
+            if (!v.sub_sub_pipeline && ocr.sub_sub_pipeline) v.sub_sub_pipeline = String(ocr.sub_sub_pipeline).trim();
         }
         if (v.area) v.area = String(v.area).trim();
         if (v.reference_of) v.reference_of = String(v.reference_of).trim();
+        if (v.sub_status) v.sub_status = String(v.sub_status).trim();
+        if (v.sub_sub_pipeline) v.sub_sub_pipeline = String(v.sub_sub_pipeline).trim();
 
         if (v.status === 'Successful Closed') v.status = 'Positive';
         else if (v.status === 'Follow-up Required') v.status = 'Meet Again';
@@ -124,6 +128,8 @@
         const addrB = safeStr(v.address_option_b || v.location_address);
         const areaStr = safeStr(v.area || (v.ocr_extracted_data && v.ocr_extracted_data.area));
         const refStr = safeStr(v.reference_of || (v.ocr_extracted_data && v.ocr_extracted_data.reference_of));
+        const subStatusStr = safeStr(v.sub_status || (v.ocr_extracted_data && v.ocr_extracted_data.sub_status));
+        const subSubPipelineStr = safeStr(v.sub_sub_pipeline || (v.ocr_extracted_data && v.ocr_extracted_data.sub_sub_pipeline));
 
         let cleanStatus = 'Positive';
         if (v.status === 'Successful Closed' || v.status === 'Positive') {
@@ -136,8 +142,18 @@
             cleanStatus = v.status;
         }
 
+        // Sub-status and sub-sub pipeline are valid and unlocked ONLY when status is Positive
+        const cleanSubStatus = (cleanStatus === 'Positive') ? (subStatusStr || 'Inquiry Raised') : null;
+        const cleanSubSubPipeline = (cleanStatus === 'Positive') ? (subSubPipelineStr || null) : null;
+
         const existingOcr = (v.ocr_extracted_data && typeof v.ocr_extracted_data === 'object') ? v.ocr_extracted_data : {};
-        const mergedOcr = { ...existingOcr, area: areaStr, reference_of: refStr };
+        const mergedOcr = {
+            ...existingOcr,
+            area: areaStr,
+            reference_of: refStr,
+            sub_status: cleanSubStatus,
+            sub_sub_pipeline: cleanSubSubPipeline
+        };
 
         return {
             id: String(v.id || ('visit-' + Date.now())),
@@ -160,6 +176,8 @@
             contact_person_email: safeStr(v.contact_person_email) || null,
             pincode: safeStr(v.pincode) || null,
             status: cleanStatus,
+            sub_status: cleanSubStatus,
+            sub_sub_pipeline: cleanSubSubPipeline,
             follow_up_date: cleanFollowUp,
             remarks: safeStr(v.remarks) || null,
             visiting_card_front_url: v.visiting_card_front_url || v.visiting_card_url || null,
@@ -213,10 +231,12 @@
             const clean = prepareVisitForDatabase(visit);
             if (!clean) return null;
 
-            // Safe payload without top-level area / reference_of if columns not yet added to remote table
+            // Safe payload without top-level custom columns if columns not yet added to remote table
             const safePayload = { ...clean };
             delete safePayload.area;
             delete safePayload.reference_of;
+            delete safePayload.sub_status;
+            delete safePayload.sub_sub_pipeline;
 
             // 1. Try Supabase SDK
             const client = getSupabase();
@@ -232,6 +252,8 @@
                     if (!error && data) {
                         data.area = clean.area;
                         data.reference_of = clean.reference_of;
+                        data.sub_status = clean.sub_status;
+                        data.sub_sub_pipeline = clean.sub_sub_pipeline;
                         return extractVisitCustomFields(data);
                     }
                 } catch (e2) {}
@@ -272,6 +294,8 @@
                         const ret = (Array.isArray(data2) && data2[0]) ? data2[0] : clean;
                         ret.area = clean.area;
                         ret.reference_of = clean.reference_of;
+                        ret.sub_status = clean.sub_status;
+                        ret.sub_sub_pipeline = clean.sub_sub_pipeline;
                         return extractVisitCustomFields(ret);
                     }
                 }
@@ -1756,6 +1780,8 @@
             contact_person_email: safeStr(visitData.contact_person_email),
             pincode: safeStr(visitData.pincode),
             status: visitData.status || 'Positive',
+            sub_status: visitData.sub_status || null,
+            sub_sub_pipeline: visitData.sub_sub_pipeline || null,
             follow_up_date: visitData.follow_up_date || null,
             remarks: safeStr(visitData.remarks),
             visiting_card_front_url: cardFrontUrl,
@@ -1766,7 +1792,9 @@
             ocr_extracted_data: {
                 ...(visitData.ocr_extracted_data || {}),
                 area: areaStr,
-                reference_of: refStr
+                reference_of: refStr,
+                sub_status: visitData.sub_status || null,
+                sub_sub_pipeline: visitData.sub_sub_pipeline || null
             },
             created_at: new Date().toISOString()
         });
@@ -1852,6 +1880,8 @@
             contact_person_email: safeStr(visitData.contact_person_email !== undefined ? visitData.contact_person_email : existing.contact_person_email),
             pincode: safeStr(visitData.pincode !== undefined ? visitData.pincode : existing.pincode),
             status: visitData.status || existing.status || 'Positive',
+            sub_status: visitData.sub_status !== undefined ? visitData.sub_status : (existing.sub_status || null),
+            sub_sub_pipeline: visitData.sub_sub_pipeline !== undefined ? visitData.sub_sub_pipeline : (existing.sub_sub_pipeline || null),
             follow_up_date: visitData.follow_up_date !== undefined ? visitData.follow_up_date : (existing.follow_up_date || null),
             remarks: safeStr(visitData.remarks !== undefined ? visitData.remarks : existing.remarks),
             visiting_card_front_url: cardFrontUrl || existing.visiting_card_front_url || existing.visiting_card_url || null,
@@ -1862,7 +1892,9 @@
             ocr_extracted_data: {
                 ...(existing.ocr_extracted_data || {}),
                 area: areaStr,
-                reference_of: refStr
+                reference_of: refStr,
+                sub_status: visitData.sub_status !== undefined ? visitData.sub_status : (existing.sub_status || null),
+                sub_sub_pipeline: visitData.sub_sub_pipeline !== undefined ? visitData.sub_sub_pipeline : (existing.sub_sub_pipeline || null)
             },
             created_at: existing.created_at || new Date().toISOString()
         });
@@ -2150,8 +2182,10 @@
                 const addrA = (v.address_option_a || v.client_address || '').toLowerCase();
                 const addrB = (v.address_option_b || v.location_address || '').toLowerCase();
                 const notes = (v.remarks || '').toLowerCase();
+                const subSt = (v.sub_status || (v.ocr_extracted_data && v.ocr_extracted_data.sub_status) || '').toLowerCase();
+                const subPipe = (v.sub_sub_pipeline || (v.ocr_extracted_data && v.ocr_extracted_data.sub_sub_pipeline) || '').toLowerCase();
 
-                return bName.includes(query) || area.includes(query) || ref.includes(query) || person.includes(query) || phone.includes(query) || email.includes(query) || pin.includes(query) || addrA.includes(query) || addrB.includes(query) || notes.includes(query);
+                return bName.includes(query) || area.includes(query) || ref.includes(query) || person.includes(query) || phone.includes(query) || email.includes(query) || pin.includes(query) || addrA.includes(query) || addrB.includes(query) || notes.includes(query) || subSt.includes(query) || subPipe.includes(query);
             });
         }
 
@@ -2355,6 +2389,8 @@
             'Business Name',
             'Area',
             'Status',
+            'Sub-Status',
+            'Sub-Sub Pipeline',
             'Name of Person Met',
             'Contact Mobile Number',
             'Reference of',
@@ -2396,6 +2432,20 @@
                 if (ocr && typeof ocr === 'object') refStr = ocr.reference_of || '';
             }
 
+            // Extract Sub-Status & Sub-Sub Pipeline safely
+            let subStatusStr = v.sub_status || '';
+            let subSubPipelineStr = v.sub_sub_pipeline || '';
+            if ((!subStatusStr || !subSubPipelineStr) && v.ocr_extracted_data) {
+                let ocr = v.ocr_extracted_data;
+                if (typeof ocr === 'string') {
+                    try { ocr = JSON.parse(ocr); } catch (e) { ocr = {}; }
+                }
+                if (ocr && typeof ocr === 'object') {
+                    if (!subStatusStr) subStatusStr = ocr.sub_status || '';
+                    if (!subSubPipelineStr) subSubPipelineStr = ocr.sub_sub_pipeline || '';
+                }
+            }
+
             const addrA = v.address_option_a || v.client_address || '';
             const addrB = v.address_option_b || v.location_address || '';
             const mapsUrl = (v.latitude && v.longitude) ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '';
@@ -2415,6 +2465,8 @@
                 bName,
                 areaStr,
                 statusClean,
+                subStatusStr,
+                subSubPipelineStr,
                 v.contact_person_name || '',
                 v.contact_person_phone || '',
                 refStr,
@@ -2442,21 +2494,23 @@
                 { wch: 28 }, // 1. Business Name
                 { wch: 22 }, // 2. Area
                 { wch: 16 }, // 3. Status
-                { wch: 22 }, // 4. Name of Person Met
-                { wch: 18 }, // 5. Contact Mobile Number
-                { wch: 20 }, // 6. Reference of
-                { wch: 38 }, // 7. Remarks
-                { wch: 18 }, // 8. Next Follow-up Date
-                { wch: 22 }, // 9. Visiting Card Photo
-                { wch: 22 }, // 10. Office Photo
-                { wch: 20 }, // 11. Visit Date & Time
-                { wch: 20 }, // 12. Sales Representative
-                { wch: 12 }, // 13. Employee ID
-                { wch: 24 }, // 14. Contact Email ID
-                { wch: 10 }, // 15. Pin Code
-                { wch: 30 }, // 16. Address Option A
-                { wch: 30 }, // 17. Address Option B
-                { wch: 30 }  // 18. Google Maps Link
+                { wch: 18 }, // 4. Sub-Status
+                { wch: 18 }, // 5. Sub-Sub Pipeline
+                { wch: 22 }, // 6. Name of Person Met
+                { wch: 18 }, // 7. Contact Mobile Number
+                { wch: 20 }, // 8. Reference of
+                { wch: 38 }, // 9. Remarks
+                { wch: 18 }, // 10. Next Follow-up Date
+                { wch: 22 }, // 11. Visiting Card Photo
+                { wch: 22 }, // 12. Office Photo
+                { wch: 20 }, // 13. Visit Date & Time
+                { wch: 20 }, // 14. Sales Representative
+                { wch: 12 }, // 15. Employee ID
+                { wch: 24 }, // 16. Contact Email ID
+                { wch: 10 }, // 17. Pin Code
+                { wch: 30 }, // 18. Address Option A
+                { wch: 30 }, // 19. Address Option B
+                { wch: 30 }  // 20. Google Maps Link
             ];
             const sheetName = isSalesRep() ? 'My Visits' : 'All Visits';
             window.XLSX.utils.book_append_sheet(wb, ws, sheetName);
@@ -2485,6 +2539,8 @@
             'Business Name',
             'Area',
             'Status',
+            'Sub-Status',
+            'Sub-Sub Pipeline',
             'Sales Representative',
             'Employee ID',
             'Visit Date & Time',
@@ -2534,6 +2590,19 @@
                 if (ocr && typeof ocr === 'object') refStr = ocr.reference_of || '';
             }
 
+            let subStatusStr = v.sub_status || '';
+            let subSubPipelineStr = v.sub_sub_pipeline || '';
+            if ((!subStatusStr || !subSubPipelineStr) && v.ocr_extracted_data) {
+                let ocr = v.ocr_extracted_data;
+                if (typeof ocr === 'string') {
+                    try { ocr = JSON.parse(ocr); } catch (e) { ocr = {}; }
+                }
+                if (ocr && typeof ocr === 'object') {
+                    if (!subStatusStr) subStatusStr = ocr.sub_status || '';
+                    if (!subSubPipelineStr) subSubPipelineStr = ocr.sub_sub_pipeline || '';
+                }
+            }
+
             let statusClean = v.status || '';
             if (statusClean === 'Successful Closed') statusClean = 'Positive';
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
@@ -2543,6 +2612,8 @@
                 escapeCsv(bName),
                 escapeCsv(areaStr),
                 escapeCsv(statusClean),
+                escapeCsv(subStatusStr),
+                escapeCsv(subSubPipelineStr),
                 escapeCsv(v.sales_rep_name),
                 escapeCsv(v.employee_id || ''),
                 escapeCsv(v.visit_time ? new Date(v.visit_time).toLocaleString() : ''),
@@ -2593,7 +2664,9 @@
         // 1. SHEET 1: Performance Summary & Scorecard
         const totalVisits = visits.length;
         const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed').length;
-        const pipeline = visits.filter(v => v.status === 'Order in Pipeline').length;
+        const won = visits.filter(v => (v.sub_sub_pipeline === 'Won' || (v.ocr_extracted_data && v.ocr_extracted_data.sub_sub_pipeline === 'Won'))).length;
+        const pipeline = visits.filter(v => (v.sub_sub_pipeline === 'In Pipeline' || (v.ocr_extracted_data && v.ocr_extracted_data.sub_sub_pipeline === 'In Pipeline') || v.status === 'Order in Pipeline')).length;
+        const lost = visits.filter(v => (v.sub_sub_pipeline === 'Lost' || (v.ocr_extracted_data && v.ocr_extracted_data.sub_sub_pipeline === 'Lost'))).length;
         const followups = visits.filter(v => v.status === 'Meet Again' || v.status === 'Follow-up Required').length;
         const conversionRate = totalVisits > 0 ? ((closed / totalVisits) * 100).toFixed(1) + '%' : '0%';
         const commonVisits = visits.filter(v => State.commonAccountsMap && State.commonAccountsMap.has(normalizeBusinessName(v.business_name || v.client_name)));
@@ -2611,19 +2684,21 @@
             ['', ''],
             ['EXECUTIVE METRICS & KPIS', 'VALUE'],
             ['Total Client Visits Completed:', totalVisits],
-            ['Deals Successfully Closed (Won):', closed],
-            ['Orders in Pipeline (Expected Deals):', pipeline],
-            ['Follow-up Pipeline in Progress:', followups],
+            ['Positive Status (Inquiry Raised):', closed],
+            ['  - Deals Successfully Won:', won],
+            ['  - In Pipeline Inquiries:', pipeline],
+            ['  - Lost Inquiries:', lost],
+            ['Follow-up Pipeline in Progress (Meet Again):', followups],
             ['Conversion Efficiency Rate:', conversionRate],
             ['Common Business Accounts (Cross-Rep):', commonVisits.length]
         ];
         const wsSummary = window.XLSX.utils.aoa_to_sheet(summaryData);
-        wsSummary['!cols'] = [{ wch: 38 }, { wch: 32 }];
+        wsSummary['!cols'] = [{ wch: 42 }, { wch: 32 }];
         window.XLSX.utils.book_append_sheet(wb, wsSummary, 'MIS Performance Scorecard');
 
         // 2. SHEET 2: Visits Activity Ledger
         const headers = [
-            'Visit Date & Time', 'Business Name', 'Area', 'Status', 'Common Account (Shared)?',
+            'Visit Date & Time', 'Business Name', 'Area', 'Status', 'Sub-Status', 'Sub-Sub Pipeline', 'Common Account (Shared)?',
             'Contact Person Name', 'Mobile Number', 'Email ID', 'Reference of', 'Pin Code',
             'Follow-up Date (11:30 AM)', 'Option A Address (Card/Manual)',
             'Option B Verified GPS Address', 'Google Maps Link', 'Remarks & Notes'
@@ -2649,6 +2724,19 @@
                 if (ocr && typeof ocr === 'object') refStr = ocr.reference_of || '';
             }
 
+            let subStatusStr = v.sub_status || '';
+            let subSubPipelineStr = v.sub_sub_pipeline || '';
+            if ((!subStatusStr || !subSubPipelineStr) && v.ocr_extracted_data) {
+                let ocr = v.ocr_extracted_data;
+                if (typeof ocr === 'string') {
+                    try { ocr = JSON.parse(ocr); } catch (e) { ocr = {}; }
+                }
+                if (ocr && typeof ocr === 'object') {
+                    if (!subStatusStr) subStatusStr = ocr.sub_status || '';
+                    if (!subSubPipelineStr) subSubPipelineStr = ocr.sub_sub_pipeline || '';
+                }
+            }
+
             let statusClean = v.status || '';
             if (statusClean === 'Successful Closed') statusClean = 'Positive';
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
@@ -2659,13 +2747,15 @@
                 v.business_name || v.client_name || '',
                 areaStr,
                 statusClean,
+                subStatusStr,
+                subSubPipelineStr,
                 isCommon ? 'YES (Multi-Rep Common Account)' : 'No',
                 v.contact_person_name || '',
                 v.contact_person_phone || '',
                 v.contact_person_email || '',
                 refStr,
                 v.pincode || '',
-                v.follow_up_date ? `${v.follow_up_date} at 11:30 AM` : (statusClean === 'Positive' ? 'Deal Finalized' : (statusClean === 'Order in Pipeline' ? 'Order in Pipeline' : '')),
+                v.follow_up_date ? `${v.follow_up_date} at 11:30 AM` : (statusClean === 'Positive' ? 'Deal Finalized' : ''),
                 v.address_option_a || v.client_address || '',
                 v.address_option_b || v.location_address || '',
                 (v.latitude && v.longitude) ? `https://www.google.com/maps?q=${v.latitude},${v.longitude}` : '',
@@ -2678,6 +2768,8 @@
             { wch: 28 }, // Business Name
             { wch: 22 }, // Area
             { wch: 16 }, // Status
+            { wch: 18 }, // Sub-Status
+            { wch: 18 }, // Sub-Sub Pipeline
             { wch: 28 }, // Common Account
             { wch: 20 }, // Contact Name
             { wch: 18 }, // Mobile
@@ -2854,6 +2946,8 @@ CREATE TABLE IF NOT EXISTS public.client_visits (
     client_name VARCHAR(255),
     area VARCHAR(255),
     status VARCHAR(50) NOT NULL DEFAULT 'Positive',
+    sub_status VARCHAR(100),
+    sub_sub_pipeline VARCHAR(100),
     reference_of VARCHAR(255),
     address_option_a TEXT NOT NULL,
     address_option_b TEXT,
@@ -2877,12 +2971,14 @@ CREATE TABLE IF NOT EXISTS public.client_visits (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- Ensure Area, Reference Of, and Status columns exist on existing databases
+-- Ensure Area, Reference Of, Status, Sub-Status, and Sub-Sub Pipeline columns exist on existing databases
 ALTER TABLE public.client_visits ADD COLUMN IF NOT EXISTS area VARCHAR(255);
 ALTER TABLE public.client_visits ADD COLUMN IF NOT EXISTS reference_of VARCHAR(255);
 ALTER TABLE public.client_visits ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'Positive';
+ALTER TABLE public.client_visits ADD COLUMN IF NOT EXISTS sub_status VARCHAR(100);
+ALTER TABLE public.client_visits ADD COLUMN IF NOT EXISTS sub_sub_pipeline VARCHAR(100);
 
--- Auto-backfill Area and Reference Of from ocr_extracted_data for existing records
+-- Auto-backfill Area, Reference Of, Sub-Status, and Pipeline from ocr_extracted_data for existing records
 UPDATE public.client_visits 
 SET area = ocr_extracted_data->>'area' 
 WHERE (area IS NULL OR area = '') AND ocr_extracted_data->>'area' IS NOT NULL;
@@ -2890,6 +2986,14 @@ WHERE (area IS NULL OR area = '') AND ocr_extracted_data->>'area' IS NOT NULL;
 UPDATE public.client_visits 
 SET reference_of = ocr_extracted_data->>'reference_of' 
 WHERE (reference_of IS NULL OR reference_of = '') AND ocr_extracted_data->>'reference_of' IS NOT NULL;
+
+UPDATE public.client_visits 
+SET sub_status = ocr_extracted_data->>'sub_status' 
+WHERE (sub_status IS NULL OR sub_status = '') AND ocr_extracted_data->>'sub_status' IS NOT NULL;
+
+UPDATE public.client_visits 
+SET sub_sub_pipeline = ocr_extracted_data->>'sub_sub_pipeline' 
+WHERE (sub_sub_pipeline IS NULL OR sub_sub_pipeline = '') AND ocr_extracted_data->>'sub_sub_pipeline' IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_visits_sales_rep_id ON public.client_visits(sales_rep_id);
 CREATE INDEX IF NOT EXISTS idx_visits_visit_time ON public.client_visits(visit_time DESC);
@@ -5121,48 +5225,131 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         const select = document.getElementById('meetingStatusSelect');
         const followupContainer = document.getElementById('followupDateContainer');
         const followupInput = document.getElementById('followupDateInput');
+        const positiveContainer = document.getElementById('positiveSubStatusContainer');
+        const subStatusSelect = document.getElementById('subStatusSelect');
+        const subSubPipelineSelect = document.getElementById('subSubPipelineSelect');
 
         if (!select) return;
 
-        function updateFollowupVisibility() {
-            if (select.value === 'Meet Again') {
+        function updateStatusDependentVisibility() {
+            const val = select.value;
+            if (val === 'Positive') {
+                // UNLOCK Positive Sub-Status & Sub-Sub Pipeline
+                positiveContainer?.classList.remove('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.value = 'Inquiry Raised';
+                    subStatusSelect.disabled = false;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = false;
+                    subSubPipelineSelect.required = true;
+                }
+                // LOCK follow-up container
+                followupContainer?.classList.add('hidden');
+                if (followupInput) {
+                    followupInput.required = false;
+                    followupInput.value = '';
+                }
+            } else if (val === 'Meet Again') {
+                // UNLOCK follow-up container
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) followupInput.required = true;
+                // LOCK Positive Sub-Status & Sub-Sub Pipeline
+                positiveContainer?.classList.add('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.disabled = true;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = true;
+                    subSubPipelineSelect.required = false;
+                    subSubPipelineSelect.value = '';
+                }
             } else {
+                // Negative (or empty): KEEP BELOW LOCKED
+                positiveContainer?.classList.add('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.disabled = true;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = true;
+                    subSubPipelineSelect.required = false;
+                    subSubPipelineSelect.value = '';
+                }
                 followupContainer?.classList.add('hidden');
                 if (followupInput) {
                     followupInput.required = false;
                     followupInput.value = '';
                 }
             }
+            initLucideIcons();
         }
 
-        select.addEventListener('change', updateFollowupVisibility);
-        updateFollowupVisibility();
+        select.addEventListener('change', updateStatusDependentVisibility);
+        updateStatusDependentVisibility();
     }
 
     function setupEditMeetingStatusSelect() {
         const select = document.getElementById('editMeetingStatusSelect');
         const followupContainer = document.getElementById('editFollowupDateContainer');
         const followupInput = document.getElementById('editFollowupDateInput');
+        const positiveContainer = document.getElementById('editPositiveSubStatusContainer');
+        const subStatusSelect = document.getElementById('editSubStatusSelect');
+        const subSubPipelineSelect = document.getElementById('editSubSubPipelineSelect');
 
         if (!select) return;
 
-        function updateFollowupVisibility() {
-            if (select.value === 'Meet Again') {
+        function updateEditStatusDependentVisibility() {
+            const val = select.value;
+            if (val === 'Positive') {
+                // UNLOCK Positive Sub-Status & Sub-Sub Pipeline
+                positiveContainer?.classList.remove('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.value = 'Inquiry Raised';
+                    subStatusSelect.disabled = false;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = false;
+                    subSubPipelineSelect.required = true;
+                }
+                followupContainer?.classList.add('hidden');
+                if (followupInput) {
+                    followupInput.required = false;
+                    followupInput.value = '';
+                }
+            } else if (val === 'Meet Again') {
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) followupInput.required = true;
+                positiveContainer?.classList.add('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.disabled = true;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = true;
+                    subSubPipelineSelect.required = false;
+                    subSubPipelineSelect.value = '';
+                }
             } else {
+                // Negative (or empty): KEEP BELOW LOCKED
+                positiveContainer?.classList.add('hidden');
+                if (subStatusSelect) {
+                    subStatusSelect.disabled = true;
+                }
+                if (subSubPipelineSelect) {
+                    subSubPipelineSelect.disabled = true;
+                    subSubPipelineSelect.required = false;
+                    subSubPipelineSelect.value = '';
+                }
                 followupContainer?.classList.add('hidden');
                 if (followupInput) {
                     followupInput.required = false;
                     followupInput.value = '';
                 }
             }
+            initLucideIcons();
         }
 
-        select.addEventListener('change', updateFollowupVisibility);
-        updateFollowupVisibility();
+        select.addEventListener('change', updateEditStatusDependentVisibility);
+        updateEditStatusDependentVisibility();
     }
 
     // --------------------------------------------------------------------------
@@ -5246,9 +5433,25 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             }
 
             if (!status) {
-                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Order in Pipeline, Meet Again, or Negative.');
+                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, or Negative.');
                 statusSelect?.focus();
                 return;
+            }
+
+            const subStatusSelect = document.getElementById('subStatusSelect');
+            const subSubPipelineSelect = document.getElementById('subSubPipelineSelect');
+            let subStatus = null;
+            let subSubPipeline = null;
+
+            if (status === 'Positive') {
+                subStatus = subStatusSelect?.value || 'Inquiry Raised';
+                subSubPipeline = subSubPipelineSelect?.value || '';
+
+                if (!subSubPipeline) {
+                    alert('⚠️ Sub-Sub Pipeline Stage is mandatory when status is "Positive"!\n\nPlease select either "In Pipeline", "Won", or "Lost".');
+                    subSubPipelineSelect?.focus();
+                    return;
+                }
             }
 
             if (status === 'Meet Again' && !followUpDate) {
@@ -5292,6 +5495,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     contact_person_email: contactPersonEmail,
                     pincode: pincode,
                     status: status,
+                    sub_status: subStatus,
+                    sub_sub_pipeline: subSubPipeline,
                     follow_up_date: followUpDate,
                     remarks: remarks,
                     visitingCardFrontFile: State.visitingCardFrontFile,
@@ -5301,7 +5506,9 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     ocr_extracted_data: {
                         ...(State.extractedOcrData || {}),
                         area: area,
-                        reference_of: referenceOf
+                        reference_of: referenceOf,
+                        sub_status: subStatus,
+                        sub_sub_pipeline: subSubPipeline
                     }
                 };
 
@@ -5312,12 +5519,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     if (window.confetti) {
                         window.confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
                     }
-                    alert(`Positive Visit Recorded! Visit for "${businessName}" saved successfully.`);
-                } else if (status === 'Order in Pipeline') {
-                    if (window.confetti) {
-                        window.confetti({ particleCount: 90, spread: 60, origin: { y: 0.6 } });
-                    }
-                    alert(`Order in Pipeline Recorded! Visit for "${businessName}" saved successfully.`);
+                    alert(`Positive Visit Recorded!\n\nStatus: Positive\nSub-Status: ${subStatus}\nPipeline Stage: ${subSubPipeline}\n\nVisit for "${businessName}" saved successfully.`);
                 } else if ((status === 'Meet Again' || status === 'Follow-up Required') && followUpDate) {
                     // Trigger the 11:30 AM Follow-Up Reminder Modal
                     const reminderModal = document.getElementById('followupReminderModal');
@@ -5435,6 +5637,28 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     bInput.classList.add('border-slate-200', 'bg-slate-50', 'focus:ring-blue-500');
                 }
                 State.isBusinessNameDuplicate = false;
+
+                // Reset Status-dependent containers
+                const posContainer = document.getElementById('positiveSubStatusContainer');
+                posContainer?.classList.add('hidden');
+                const subStatusElem = document.getElementById('subStatusSelect');
+                if (subStatusElem) {
+                    subStatusElem.value = 'Inquiry Raised';
+                    subStatusElem.disabled = true;
+                }
+                const subSubElem = document.getElementById('subSubPipelineSelect');
+                if (subSubElem) {
+                    subSubElem.value = '';
+                    subSubElem.disabled = true;
+                    subSubElem.required = false;
+                }
+                const followContainer = document.getElementById('followupDateContainer');
+                followContainer?.classList.add('hidden');
+                const followInput = document.getElementById('followupDateInput');
+                if (followInput) {
+                    followInput.value = '';
+                    followInput.required = false;
+                }
 
                 setupCurrentTime();
                 captureLiveGpsLocation(); // Re-fetch GPS for next visit
@@ -5692,6 +5916,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const businessName = visit.business_name || visit.client_name || 'Business Name';
             const areaDisplay = visit.area || (visit.ocr_extracted_data && visit.ocr_extracted_data.area) || '';
             const refDisplay = visit.reference_of || (visit.ocr_extracted_data && visit.ocr_extracted_data.reference_of) || '';
+            const subStatusDisplay = visit.sub_status || (visit.ocr_extracted_data && visit.ocr_extracted_data.sub_status) || '';
+            const subSubPipelineDisplay = visit.sub_sub_pipeline || (visit.ocr_extracted_data && visit.ocr_extracted_data.sub_sub_pipeline) || '';
             const addrOptionA = visit.address_option_a || visit.client_address || 'Address not specified';
             const addrOptionB = visit.address_option_b || visit.location_address || '';
             const hasCardFront = Boolean(visit.visiting_card_front_url || visit.visiting_card_url);
@@ -5754,11 +5980,31 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                             </div>
                         </div>
 
-                        <div class="flex items-center space-x-1 sm:space-x-2 self-end sm:self-center">
+                        <div class="flex items-center space-x-1 sm:space-x-2 self-end sm:self-center flex-wrap gap-1.5 justify-end">
                             <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold ${statusBadgeClass}">
                                 <i data-lucide="${statusIcon}" class="w-3.5 h-3.5"></i>
                                 ${escapeHtml(displayStatus)}
                             </span>
+                            ${(displayStatus === 'Positive' && subStatusDisplay) ? `
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
+                                    <i data-lucide="clipboard-list" class="w-3 h-3 text-indigo-600"></i>
+                                    ${escapeHtml(subStatusDisplay)}
+                                </span>
+                            ` : ''}
+                            ${(displayStatus === 'Positive' && subSubPipelineDisplay) ? `
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold shadow-2xs ${
+                                    subSubPipelineDisplay === 'Won' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
+                                    subSubPipelineDisplay === 'Lost' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
+                                    'bg-amber-100 text-amber-800 border border-amber-300'
+                                }">
+                                    <i data-lucide="${
+                                        subSubPipelineDisplay === 'Won' ? 'award' :
+                                        subSubPipelineDisplay === 'Lost' ? 'x-circle' :
+                                        'clock-3'
+                                    }" class="w-3 h-3"></i>
+                                    ${escapeHtml(subSubPipelineDisplay)}
+                                </span>
+                            ` : ''}
                             <button onclick="window.openEditVisitModal('${visit.id}', event)" class="text-slate-400 hover:text-blue-600 p-1.5 rounded-lg hover:bg-blue-50 transition-colors" title="Edit Visit Record" aria-label="Edit Visit">
                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                             </button>
@@ -5972,6 +6218,33 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             
             const statusSelect = document.getElementById('editMeetingStatusSelect');
             if (statusSelect) statusSelect.value = cleanStatus;
+
+            // Positive Sub-Status & Sub-Sub Pipeline
+            const editPosContainer = document.getElementById('editPositiveSubStatusContainer');
+            const editSubStatus = document.getElementById('editSubStatusSelect');
+            const editSubSubPipeline = document.getElementById('editSubSubPipelineSelect');
+
+            const subStatusVal = visit.sub_status || (visit.ocr_extracted_data && visit.ocr_extracted_data.sub_status) || 'Inquiry Raised';
+            const subSubPipelineVal = visit.sub_sub_pipeline || (visit.ocr_extracted_data && visit.ocr_extracted_data.sub_sub_pipeline) || '';
+
+            if (editSubStatus) editSubStatus.value = subStatusVal || 'Inquiry Raised';
+            if (editSubSubPipeline) editSubSubPipeline.value = subSubPipelineVal || '';
+
+            if (cleanStatus === 'Positive') {
+                editPosContainer?.classList.remove('hidden');
+                if (editSubStatus) editSubStatus.disabled = false;
+                if (editSubSubPipeline) {
+                    editSubSubPipeline.disabled = false;
+                    editSubSubPipeline.required = true;
+                }
+            } else {
+                editPosContainer?.classList.add('hidden');
+                if (editSubStatus) editSubStatus.disabled = true;
+                if (editSubSubPipeline) {
+                    editSubSubPipeline.disabled = true;
+                    editSubSubPipeline.required = false;
+                }
+            }
 
             // Follow up date
             const followupContainer = document.getElementById('editFollowupDateContainer');
@@ -6192,6 +6465,22 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 addressOptionA = safeStr(document.getElementById('editAddressOptionAInput')?.value);
             }
 
+            const editSubStatus = document.getElementById('editSubStatusSelect')?.value || 'Inquiry Raised';
+            const editSubSubPipeline = document.getElementById('editSubSubPipelineSelect')?.value || '';
+            let subStatus = null;
+            let subSubPipeline = null;
+
+            if (status === 'Positive') {
+                subStatus = editSubStatus;
+                subSubPipeline = editSubSubPipeline;
+
+                if (!subSubPipeline) {
+                    alert('⚠️ Sub-Sub Pipeline Stage is mandatory when status is "Positive"!\n\nPlease select either "In Pipeline", "Won", or "Lost".');
+                    document.getElementById('editSubSubPipelineSelect')?.focus();
+                    return;
+                }
+            }
+
             if (!businessName) {
                 alert('Business Name is required.');
                 document.getElementById('editBusinessNameInput')?.focus();
@@ -6246,6 +6535,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     contact_person_phone: contactPersonPhone,
                     contact_person_email: contactPersonEmail,
                     status: status,
+                    sub_status: subStatus,
+                    sub_sub_pipeline: subSubPipeline,
                     follow_up_date: followUpDate,
                     remarks: remarks,
                     address_option_a: addressOptionA,
