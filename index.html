@@ -499,6 +499,7 @@
                             class="w-full pl-9 pr-8 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none font-bold text-slate-800 transition-all appearance-none cursor-pointer">
                             <option value="" disabled selected>Select Status *</option>
                             <option value="Positive" class="font-bold text-emerald-700">🟢 Positive</option>
+                            <option value="Order in Pipeline" class="font-bold text-amber-700">🟠 Order in Pipeline</option>
                             <option value="Meet Again" class="font-bold text-blue-700">🔵 Meet Again</option>
                             <option value="Negative" class="font-bold text-rose-700">🔴 Negative</option>
                         </select>
@@ -688,6 +689,7 @@
                         <select id="filterStatus" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-blue-500 outline-none">
                             <option value="ALL">All Statuses</option>
                             <option value="Positive">Positive</option>
+                            <option value="Order in Pipeline">Order in Pipeline</option>
                             <option value="Meet Again">Meet Again</option>
                             <option value="Negative">Negative</option>
                         </select>
@@ -2178,6 +2180,7 @@
                         <select id="editMeetingStatusSelect" required
                             class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none font-bold text-slate-800 transition-all cursor-pointer">
                             <option value="Positive">🟢 Positive (Deal Finalized / Interested)</option>
+                            <option value="Order in Pipeline">🟠 Order in Pipeline (Expected Order)</option>
                             <option value="Meet Again">🔵 Meet Again (Follow-up Required)</option>
                             <option value="Negative">🔴 Negative (Not Interested / Closed)</option>
                         </select>
@@ -2301,6 +2304,6 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=2.7.9"></script>
+    <script src="js/app.js?v=2.7.10"></script>
 </body>
 </html>
