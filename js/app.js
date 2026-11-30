@@ -5244,14 +5244,13 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     subSubPipelineSelect.disabled = false;
                     subSubPipelineSelect.required = true;
                 }
-                // LOCK follow-up container
-                followupContainer?.classList.add('hidden');
+                // UNLOCK follow-up date option for Positive as well!
+                followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
-                    followupInput.value = '';
                 }
             } else if (val === 'Meet Again') {
-                // UNLOCK follow-up container
+                // UNLOCK follow-up container (mandatory for Meet Again)
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) followupInput.required = true;
                 // LOCK Positive Sub-Status & Sub-Sub Pipeline
@@ -5265,7 +5264,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     subSubPipelineSelect.value = '';
                 }
             } else {
-                // Negative (or empty): KEEP BELOW LOCKED
+                // Negative (or empty): KEEP BOTH LOCKED
                 positiveContainer?.classList.add('hidden');
                 if (subStatusSelect) {
                     subStatusSelect.disabled = true;
@@ -5311,10 +5310,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     subSubPipelineSelect.disabled = false;
                     subSubPipelineSelect.required = true;
                 }
-                followupContainer?.classList.add('hidden');
+                // UNLOCK follow-up date option for Positive as well!
+                followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
-                    followupInput.value = '';
                 }
             } else if (val === 'Meet Again') {
                 followupContainer?.classList.remove('hidden');
@@ -5329,7 +5328,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     subSubPipelineSelect.value = '';
                 }
             } else {
-                // Negative (or empty): KEEP BELOW LOCKED
+                // Negative (or empty): KEEP BOTH LOCKED
                 positiveContainer?.classList.add('hidden');
                 if (subStatusSelect) {
                     subStatusSelect.disabled = true;
@@ -5519,8 +5518,14 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     if (window.confetti) {
                         window.confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
                     }
-                    alert(`Positive Visit Recorded!\n\nStatus: Positive\nSub-Status: ${subStatus}\nPipeline Stage: ${subSubPipeline}\n\nVisit for "${businessName}" saved successfully.`);
-                } else if ((status === 'Meet Again' || status === 'Follow-up Required') && followUpDate) {
+                    if (followUpDate) {
+                        alert(`Positive Visit Recorded!\n\nStatus: Positive\nSub-Status: ${subStatus}\nPipeline Stage: ${subSubPipeline}\n\nNext Follow-up scheduled for ${followUpDate} at 11:30 AM.`);
+                    } else {
+                        alert(`Positive Visit Recorded!\n\nStatus: Positive\nSub-Status: ${subStatus}\nPipeline Stage: ${subSubPipeline}\n\nVisit for "${businessName}" saved successfully.`);
+                    }
+                }
+
+                if (followUpDate) {
                     // Trigger the 11:30 AM Follow-Up Reminder Modal
                     const reminderModal = document.getElementById('followupReminderModal');
                     const reminderDateTime = document.getElementById('modalReminderDateTime');
@@ -5567,10 +5572,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
                         reminderModal.classList.remove('hidden');
                         initLucideIcons();
-                    } else {
+                    } else if (status !== 'Positive' && status !== 'Successful Closed') {
                         alert(`Visit for "${businessName}" saved! Follow-up reminder scheduled for ${followUpDate} at 11:30 AM.`);
                     }
-                } else {
+                } else if (status !== 'Positive' && status !== 'Successful Closed') {
                     alert(`Visit for "${businessName}" recorded successfully!`);
                 }
 
@@ -5810,7 +5815,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         const todayStr = `${y}-${m}-${d}`;
 
         const todayFollowups = (State.visits || []).filter(v => {
-            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required';
+            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required' || (v.status === 'Positive' && v.follow_up_date);
             return isFollowup && String(v.follow_up_date || '').startsWith(todayStr);
         });
 
@@ -6252,9 +6257,9 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             if (followupInput) {
                 followupInput.value = visit.follow_up_date || '';
             }
-            if (cleanStatus === 'Meet Again') {
+            if (cleanStatus === 'Meet Again' || cleanStatus === 'Positive') {
                 followupContainer?.classList.remove('hidden');
-                if (followupInput) followupInput.required = true;
+                if (followupInput) followupInput.required = (cleanStatus === 'Meet Again');
             } else {
                 followupContainer?.classList.add('hidden');
                 if (followupInput) followupInput.required = false;
