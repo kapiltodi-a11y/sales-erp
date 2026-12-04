@@ -486,7 +486,7 @@
                     </div>
                 </div>
 
-                <!-- Status of Meeting (Mandatory: Positive / Meet Again / Negative) -->
+                <!-- Status of Meeting (Mandatory: Positive / Meet Again / Take Appointment / Negative) -->
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1" for="meetingStatusSelect">
                         Status *
@@ -500,6 +500,7 @@
                             <option value="" disabled selected>Select Status *</option>
                             <option value="Positive" class="font-bold text-emerald-700">🟢 Positive</option>
                             <option value="Meet Again" class="font-bold text-blue-700">🔵 Meet Again</option>
+                            <option value="Take Appointment" class="font-bold text-purple-700">🟣 Take Appointment</option>
                             <option value="Negative" class="font-bold text-rose-700">🔴 Negative</option>
                         </select>
                         <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
@@ -689,6 +690,7 @@
                             <option value="ALL">All Statuses</option>
                             <option value="Positive">Positive</option>
                             <option value="Meet Again">Meet Again</option>
+                            <option value="Take Appointment">Take Appointment</option>
                             <option value="Negative">Negative</option>
                         </select>
                     </div>
@@ -2179,6 +2181,7 @@
                             class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none font-bold text-slate-800 transition-all cursor-pointer">
                             <option value="Positive">🟢 Positive (Deal Finalized / Interested)</option>
                             <option value="Meet Again">🔵 Meet Again (Follow-up Required)</option>
+                            <option value="Take Appointment">🟣 Take Appointment (Appointment Required)</option>
                             <option value="Negative">🔴 Negative (Not Interested / Closed)</option>
                         </select>
                     </div>
@@ -2301,6 +2304,6 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=2.7.13"></script>
+    <script src="js/app.js?v=2.7.14"></script>
 </body>
 </html>

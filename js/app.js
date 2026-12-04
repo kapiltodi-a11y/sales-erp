@@ -130,6 +130,8 @@
             cleanStatus = 'Positive';
         } else if (v.status === 'Follow-up Required' || v.status === 'Meet Again') {
             cleanStatus = 'Meet Again';
+        } else if (v.status === 'Take Appointment') {
+            cleanStatus = 'Take Appointment';
         } else if (v.status === 'Negative') {
             cleanStatus = 'Negative';
         } else if (v.status) {
@@ -2128,6 +2130,9 @@
                 }
                 if (filters.status === 'Meet Again') {
                     return s === 'Meet Again' || s === 'Follow-up Required';
+                }
+                if (filters.status === 'Take Appointment') {
+                    return s === 'Take Appointment';
                 }
                 if (filters.status === 'Negative') {
                     return s === 'Negative';
@@ -5124,8 +5129,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
         function updateStatusDependentVisibility() {
             const val = select.value;
-            if (val === 'Positive') {
-                // UNLOCK follow-up date option for Positive as well (optional)
+            if (val === 'Positive' || val === 'Take Appointment') {
+                // UNLOCK follow-up date option for Positive & Take Appointment (optional)
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
@@ -5158,8 +5163,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
         function updateEditStatusDependentVisibility() {
             const val = select.value;
-            if (val === 'Positive') {
-                // UNLOCK follow-up date option for Positive as well (optional)
+            if (val === 'Positive' || val === 'Take Appointment') {
+                // UNLOCK follow-up date option for Positive & Take Appointment (optional)
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
@@ -5263,7 +5268,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             }
 
             if (!status) {
-                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, or Negative.');
+                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, Take Appointment, or Negative.');
                 statusSelect?.focus();
                 return;
             }
@@ -5613,7 +5618,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         const todayStr = `${y}-${m}-${d}`;
 
         const todayFollowups = (State.visits || []).filter(v => {
-            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required' || (v.status === 'Positive' && v.follow_up_date);
+            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required' || ((v.status === 'Positive' || v.status === 'Take Appointment') && v.follow_up_date);
             return isFollowup && String(v.follow_up_date || '').startsWith(todayStr);
         });
 
@@ -5704,6 +5709,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 statusBadgeClass = 'bg-blue-50 text-blue-700 border border-blue-200';
                 statusIcon = 'clock';
                 displayStatus = 'Meet Again';
+            } else if (displayStatus === 'Take Appointment') {
+                statusBadgeClass = 'bg-purple-50 text-purple-700 border border-purple-200';
+                statusIcon = 'calendar-check';
+                displayStatus = 'Take Appointment';
             } else if (displayStatus === 'Negative') {
                 statusBadgeClass = 'bg-rose-50 text-rose-700 border border-rose-200';
                 statusIcon = 'x-circle';
@@ -6006,7 +6015,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             if (followupInput) {
                 followupInput.value = visit.follow_up_date || '';
             }
-            if (cleanStatus === 'Meet Again' || cleanStatus === 'Positive') {
+            if (cleanStatus === 'Meet Again' || cleanStatus === 'Positive' || cleanStatus === 'Take Appointment') {
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) followupInput.required = (cleanStatus === 'Meet Again');
             } else {
