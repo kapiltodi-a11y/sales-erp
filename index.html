@@ -507,62 +507,6 @@
                         </div>
                     </div>
 
-                    <!-- Positive Sub-Status & Sub-Sub Pipeline Container (Active ONLY when Positive is selected) -->
-                    <div id="positiveSubStatusContainer" class="hidden mt-3 p-3.5 bg-gradient-to-br from-emerald-50 via-teal-50/50 to-emerald-50/30 rounded-xl border border-emerald-200 space-y-3 transition-all">
-                        <div class="flex items-center justify-between border-b border-emerald-200/80 pb-2">
-                            <label class="block text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> Positive Status Pipeline Details
-                            </label>
-                            <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded-full shadow-xs">
-                                <i data-lucide="unlock" class="w-3.5 h-3.5 text-emerald-700"></i> Unlocked
-                            </span>
-                        </div>
-
-                        <!-- Level 2 Sub-Status: Inquiry Raised -->
-                        <div>
-                            <label class="block text-xs font-bold text-emerald-900 mb-1" for="subStatusSelect">
-                                Sub-Status *
-                            </label>
-                            <div class="relative">
-                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-600">
-                                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-                                </div>
-                                <select id="subStatusSelect"
-                                    class="w-full pl-9 pr-8 py-2.5 text-sm bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 transition-all appearance-none cursor-pointer">
-                                    <option value="Inquiry Raised" selected class="font-bold text-emerald-700">📋 Inquiry Raised</option>
-                                </select>
-                                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-emerald-600">
-                                    <i data-lucide="chevron-down" class="w-4 h-4"></i>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Level 3 Sub-Sub Pipeline: In Pipeline / Won / Lost -->
-                        <div>
-                            <label class="block text-xs font-bold text-emerald-900 mb-1" for="subSubPipelineSelect">
-                                Sub-Sub Pipeline *
-                            </label>
-                            <div class="relative">
-                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-600">
-                                    <i data-lucide="git-branch" class="w-4 h-4"></i>
-                                </div>
-                                <select id="subSubPipelineSelect"
-                                    class="w-full pl-9 pr-8 py-2.5 text-sm bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 transition-all appearance-none cursor-pointer">
-                                    <option value="" disabled selected>Select Pipeline Stage *</option>
-                                    <option value="In Pipeline" class="font-bold text-amber-700">⏳ In Pipeline</option>
-                                    <option value="Won" class="font-bold text-emerald-700">🏆 Won</option>
-                                    <option value="Lost" class="font-bold text-rose-700">❌ Lost</option>
-                                </select>
-                                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-emerald-600">
-                                    <i data-lucide="chevron-down" class="w-4 h-4"></i>
-                                </div>
-                            </div>
-                            <p class="text-[11px] text-emerald-800 font-medium mt-1">
-                                Specify inquiry outcome: In Pipeline, Won, or Lost.
-                            </p>
-                        </div>
-                    </div>
-
                     <!-- Follow up date (shown when Meet Again or Positive is selected) with 11:30 AM reminder -->
                     <div id="followupDateContainer" class="hidden mt-3 p-3.5 bg-gradient-to-br from-amber-50 to-orange-50/60 rounded-xl border border-amber-200 space-y-2">
                         <div class="flex items-center justify-between">
@@ -2239,43 +2183,6 @@
                         </select>
                     </div>
 
-                    <!-- Positive Sub-Status & Sub-Sub Pipeline in Edit Modal -->
-                    <div id="editPositiveSubStatusContainer" class="hidden mt-2.5 p-3 bg-gradient-to-br from-emerald-50 to-teal-50/50 rounded-xl border border-emerald-200 space-y-2.5">
-                        <div class="flex items-center justify-between border-b border-emerald-200/70 pb-1.5">
-                            <label class="block text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i> Positive Status Pipeline Details
-                            </label>
-                            <span class="text-[10px] font-bold text-emerald-800 bg-emerald-200/80 px-2 py-0.5 rounded-full">
-                                Unlocked
-                            </span>
-                        </div>
-
-                        <!-- Edit Sub Status -->
-                        <div>
-                            <label class="block text-xs font-bold text-emerald-900 mb-1" for="editSubStatusSelect">
-                                Sub-Status *
-                            </label>
-                            <select id="editSubStatusSelect"
-                                class="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 cursor-pointer">
-                                <option value="Inquiry Raised" selected class="font-bold text-emerald-700">📋 Inquiry Raised</option>
-                            </select>
-                        </div>
-
-                        <!-- Edit Sub Sub Pipeline -->
-                        <div>
-                            <label class="block text-xs font-bold text-emerald-900 mb-1" for="editSubSubPipelineSelect">
-                                Sub-Sub Pipeline *
-                            </label>
-                            <select id="editSubSubPipelineSelect"
-                                class="w-full px-3 py-2 text-sm bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 cursor-pointer">
-                                <option value="" disabled selected>Select Pipeline Stage *</option>
-                                <option value="In Pipeline" class="font-bold text-amber-700">⏳ In Pipeline</option>
-                                <option value="Won" class="font-bold text-emerald-700">🏆 Won</option>
-                                <option value="Lost" class="font-bold text-rose-700">❌ Lost</option>
-                            </select>
-                        </div>
-                    </div>
-
                     <!-- Follow up date container in Edit modal -->
                     <div id="editFollowupDateContainer" class="mt-2.5 p-3 bg-amber-50 rounded-xl border border-amber-200 space-y-1.5">
                         <div class="flex items-center justify-between">
@@ -2394,6 +2301,6 @@
     </div>
 
     <!-- Main Application Script -->
-    <script src="js/app.js?v=2.7.12"></script>
+    <script src="js/app.js?v=2.7.13"></script>
 </body>
 </html>
