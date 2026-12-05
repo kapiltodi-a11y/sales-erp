@@ -95,7 +95,7 @@
         if (v.area) v.area = String(v.area).trim();
         if (v.reference_of) v.reference_of = String(v.reference_of).trim();
 
-        if (v.status === 'Successful Closed') v.status = 'Positive';
+        if (v.status === 'Successful Closed' || v.status === 'Order in Pipeline') v.status = 'Positive';
         else if (v.status === 'Follow-up Required') v.status = 'Meet Again';
         else if (!v.status) v.status = 'Positive';
         return v;
@@ -126,7 +126,7 @@
         const refStr = safeStr(v.reference_of || (v.ocr_extracted_data && v.ocr_extracted_data.reference_of));
 
         let cleanStatus = 'Positive';
-        if (v.status === 'Successful Closed' || v.status === 'Positive') {
+        if (v.status === 'Successful Closed' || v.status === 'Order in Pipeline' || v.status === 'Positive') {
             cleanStatus = 'Positive';
         } else if (v.status === 'Follow-up Required' || v.status === 'Meet Again') {
             cleanStatus = 'Meet Again';
@@ -138,7 +138,9 @@
             cleanStatus = v.status;
         }
 
-        const existingOcr = (v.ocr_extracted_data && typeof v.ocr_extracted_data === 'object') ? v.ocr_extracted_data : {};
+        const existingOcr = (v.ocr_extracted_data && typeof v.ocr_extracted_data === 'object') ? { ...v.ocr_extracted_data } : {};
+        delete existingOcr.sub_status;
+        delete existingOcr.sub_sub_pipeline;
         const mergedOcr = { ...existingOcr, area: areaStr, reference_of: refStr };
 
         return {
@@ -2123,10 +2125,7 @@
             filtered = filtered.filter(v => {
                 const s = (v.status || '').trim();
                 if (filters.status === 'Positive') {
-                    return s === 'Positive' || s === 'Successful Closed';
-                }
-                if (filters.status === 'Order in Pipeline') {
-                    return s === 'Order in Pipeline';
+                    return s === 'Positive' || s === 'Successful Closed' || s === 'Order in Pipeline';
                 }
                 if (filters.status === 'Meet Again') {
                     return s === 'Meet Again' || s === 'Follow-up Required';
@@ -2412,7 +2411,7 @@
                 : 'No';
 
             let statusClean = v.status || '';
-            if (statusClean === 'Successful Closed') statusClean = 'Positive';
+            if (statusClean === 'Successful Closed' || statusClean === 'Order in Pipeline') statusClean = 'Positive';
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
@@ -2540,7 +2539,7 @@
             }
 
             let statusClean = v.status || '';
-            if (statusClean === 'Successful Closed') statusClean = 'Positive';
+            if (statusClean === 'Successful Closed' || statusClean === 'Order in Pipeline') statusClean = 'Positive';
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
@@ -2597,7 +2596,7 @@
 
         // 1. SHEET 1: Performance Summary & Scorecard
         const totalVisits = visits.length;
-        const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed').length;
+        const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed' || v.status === 'Order in Pipeline').length;
         const followups = visits.filter(v => v.status === 'Meet Again' || v.status === 'Follow-up Required').length;
         const conversionRate = totalVisits > 0 ? ((closed / totalVisits) * 100).toFixed(1) + '%' : '0%';
         const commonVisits = visits.filter(v => State.commonAccountsMap && State.commonAccountsMap.has(normalizeBusinessName(v.business_name || v.client_name)));
@@ -2653,7 +2652,7 @@
             }
 
             let statusClean = v.status || '';
-            if (statusClean === 'Successful Closed') statusClean = 'Positive';
+            if (statusClean === 'Successful Closed' || statusClean === 'Order in Pipeline') statusClean = 'Positive';
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
@@ -5586,7 +5585,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
     function updateKpiStats(visits) {
         const total = visits.length;
-        const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed').length;
+        const closed = visits.filter(v => v.status === 'Positive' || v.status === 'Successful Closed' || v.status === 'Order in Pipeline').length;
         const followups = visits.filter(v => v.status === 'Meet Again' || v.status === 'Follow-up Required').length;
         const convRate = total > 0 ? ((closed / total) * 100).toFixed(1) + '%' : '0%';
         const commonCount = visits.filter(v => State.commonAccountsMap && State.commonAccountsMap.has(normalizeBusinessName(v.business_name || v.client_name))).length;
@@ -5697,14 +5696,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             let statusIcon = 'calendar';
             let displayStatus = visit.status || 'Positive';
 
-            if (displayStatus === 'Positive' || displayStatus === 'Successful Closed') {
+            if (displayStatus === 'Positive' || displayStatus === 'Successful Closed' || displayStatus === 'Order in Pipeline') {
                 statusBadgeClass = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
                 statusIcon = 'check-circle-2';
                 displayStatus = 'Positive';
-            } else if (displayStatus === 'Order in Pipeline') {
-                statusBadgeClass = 'bg-amber-50 text-amber-700 border border-amber-200';
-                statusIcon = 'trending-up';
-                displayStatus = 'Order in Pipeline';
             } else if (displayStatus === 'Meet Again' || displayStatus === 'Follow-up Required') {
                 statusBadgeClass = 'bg-blue-50 text-blue-700 border border-blue-200';
                 statusIcon = 'clock';
@@ -6003,7 +5998,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
             // Status
             let cleanStatus = visit.status || 'Positive';
-            if (cleanStatus === 'Successful Closed') cleanStatus = 'Positive';
+            if (cleanStatus === 'Successful Closed' || cleanStatus === 'Order in Pipeline') cleanStatus = 'Positive';
             else if (cleanStatus === 'Follow-up Required') cleanStatus = 'Meet Again';
             
             const statusSelect = document.getElementById('editMeetingStatusSelect');
