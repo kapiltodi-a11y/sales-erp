@@ -82,6 +82,54 @@
         return getSupabase();
     }
 
+    function safeStr(val) {
+        if (val === null || val === undefined) return '';
+        return String(val).trim();
+    }
+
+    function truncateStr(val, maxLen) {
+        const s = safeStr(val);
+        if (!maxLen || s.length <= maxLen) return s;
+        return s.slice(0, Math.max(0, maxLen - 3)).trim() + '...';
+    }
+
+    function getVisitContacts(v) {
+        if (!v || typeof v !== 'object') return [];
+        let ocr = v.ocr_extracted_data;
+        if (typeof ocr === 'string') {
+            try { ocr = JSON.parse(ocr); } catch (e) { ocr = {}; }
+        }
+        const rawList = Array.isArray(v.contacts) && v.contacts.length
+            ? v.contacts
+            : (ocr && Array.isArray(ocr.contacts) ? ocr.contacts : []);
+
+        const normalized = rawList
+            .map(c => ({
+                name: safeStr(c && c.name),
+                phone: safeStr(c && c.phone),
+                email: safeStr(c && c.email)
+            }))
+            .filter(c => c.name || c.phone || c.email);
+
+        if (normalized.length > 0) return normalized;
+
+        const name = safeStr(v.contact_person_name);
+        const phone = safeStr(v.contact_person_phone);
+        const email = safeStr(v.contact_person_email);
+        if (name || phone || email) {
+            return [{ name, phone, email }];
+        }
+        return [];
+    }
+
+    function formatContactsSummary(contacts, field, separator = ', ') {
+        if (!Array.isArray(contacts)) return '';
+        return contacts
+            .map(c => safeStr(c && c[field]))
+            .filter(Boolean)
+            .join(separator);
+    }
+
     function extractVisitCustomFields(v) {
         if (!v || typeof v !== 'object') return v;
         let ocr = v.ocr_extracted_data;
@@ -95,15 +143,12 @@
         if (v.area) v.area = String(v.area).trim();
         if (v.reference_of) v.reference_of = String(v.reference_of).trim();
 
+        v.contacts = getVisitContacts(v);
+
         if (v.status === 'Successful Closed' || v.status === 'Order in Pipeline') v.status = 'Positive';
         else if (v.status === 'Follow-up Required') v.status = 'Meet Again';
         else if (!v.status) v.status = 'Positive';
         return v;
-    }
-
-    function safeStr(val) {
-        if (val === null || val === undefined) return '';
-        return String(val).trim();
     }
 
     function prepareVisitForDatabase(v) {
@@ -124,6 +169,12 @@
         const addrB = safeStr(v.address_option_b || v.location_address);
         const areaStr = safeStr(v.area || (v.ocr_extracted_data && v.ocr_extracted_data.area));
         const refStr = safeStr(v.reference_of || (v.ocr_extracted_data && v.ocr_extracted_data.reference_of));
+        const contacts = getVisitContacts(v);
+        const namesJoined = formatContactsSummary(contacts, 'name') || safeStr(v.contact_person_name || 'Contact Person');
+        const phonesJoined = formatContactsSummary(contacts, 'phone');
+        const primaryPhone = safeStr((contacts[0] && contacts[0].phone) || v.contact_person_phone);
+        const safePhone = phonesJoined.length <= 50 ? phonesJoined : truncateStr(primaryPhone, 50);
+        const emailsJoined = formatContactsSummary(contacts, 'email') || safeStr(v.contact_person_email);
 
         let cleanStatus = 'Positive';
         if (v.status === 'Successful Closed' || v.status === 'Order in Pipeline' || v.status === 'Positive') {
@@ -139,7 +190,7 @@
         const existingOcr = (v.ocr_extracted_data && typeof v.ocr_extracted_data === 'object') ? { ...v.ocr_extracted_data } : {};
         delete existingOcr.sub_status;
         delete existingOcr.sub_sub_pipeline;
-        const mergedOcr = { ...existingOcr, area: areaStr, reference_of: refStr };
+        const mergedOcr = { ...existingOcr, area: areaStr, reference_of: refStr, contacts };
 
         return {
             id: String(v.id || ('visit-' + Date.now())),
@@ -157,9 +208,9 @@
             latitude: cleanLat,
             longitude: cleanLng,
             location_address: addrB || null,
-            contact_person_name: safeStr(v.contact_person_name || 'Contact Person'),
-            contact_person_phone: safeStr(v.contact_person_phone),
-            contact_person_email: safeStr(v.contact_person_email) || null,
+            contact_person_name: truncateStr(namesJoined || 'Contact Person', 250),
+            contact_person_phone: safePhone,
+            contact_person_email: truncateStr(emailsJoined, 250) || null,
             pincode: safeStr(v.pincode) || null,
             status: cleanStatus,
             follow_up_date: cleanFollowUp,
@@ -1756,6 +1807,7 @@
             contact_person_name: safeStr(visitData.contact_person_name),
             contact_person_phone: safeStr(visitData.contact_person_phone),
             contact_person_email: safeStr(visitData.contact_person_email),
+            contacts: Array.isArray(visitData.contacts) ? visitData.contacts : undefined,
             pincode: safeStr(visitData.pincode),
             status: visitData.status || 'Positive',
             follow_up_date: visitData.follow_up_date || null,
@@ -1768,7 +1820,8 @@
             ocr_extracted_data: {
                 ...(visitData.ocr_extracted_data || {}),
                 area: areaStr,
-                reference_of: refStr
+                reference_of: refStr,
+                contacts: Array.isArray(visitData.contacts) ? visitData.contacts : undefined
             },
             created_at: new Date().toISOString()
         });
@@ -1792,7 +1845,7 @@
         }
 
         // Always save locally to this device
-        const recordToKeep = savedCloud || cleanRecord;
+        const recordToKeep = extractVisitCustomFields(savedCloud || cleanRecord);
         const local = getLocalVisits();
         local.unshift(recordToKeep);
         saveLocalVisits(local);
@@ -1831,6 +1884,7 @@
         const refStr = safeStr(visitData.reference_of !== undefined ? visitData.reference_of : existing.reference_of);
         const addrA = safeStr(visitData.address_option_a !== undefined ? visitData.address_option_a : (existing.address_option_a || existing.client_address));
         const addrB = safeStr(visitData.address_option_b !== undefined ? visitData.address_option_b : (existing.address_option_b || existing.location_address));
+        const resolvedContacts = Array.isArray(visitData.contacts) ? visitData.contacts : getVisitContacts(existing);
 
         const cleanRecord = prepareVisitForDatabase({
             ...existing,
@@ -1852,6 +1906,7 @@
             contact_person_name: safeStr(visitData.contact_person_name !== undefined ? visitData.contact_person_name : existing.contact_person_name),
             contact_person_phone: safeStr(visitData.contact_person_phone !== undefined ? visitData.contact_person_phone : existing.contact_person_phone),
             contact_person_email: safeStr(visitData.contact_person_email !== undefined ? visitData.contact_person_email : existing.contact_person_email),
+            contacts: resolvedContacts,
             pincode: safeStr(visitData.pincode !== undefined ? visitData.pincode : existing.pincode),
             status: visitData.status || existing.status || 'Positive',
             follow_up_date: visitData.follow_up_date !== undefined ? visitData.follow_up_date : (existing.follow_up_date || null),
@@ -1864,7 +1919,8 @@
             ocr_extracted_data: {
                 ...(existing.ocr_extracted_data || {}),
                 area: areaStr,
-                reference_of: refStr
+                reference_of: refStr,
+                contacts: resolvedContacts
             },
             created_at: existing.created_at || new Date().toISOString()
         });
@@ -2139,18 +2195,24 @@
         if (filters.search && filters.search.trim()) {
             const query = filters.search.trim().toLowerCase();
             filtered = filtered.filter(v => {
+                const contacts = getVisitContacts(v);
                 const bName = (v.business_name || v.client_name || '').toLowerCase();
                 const area = (v.area || '').toLowerCase();
                 const ref = (v.reference_of || '').toLowerCase();
                 const person = (v.contact_person_name || '').toLowerCase();
                 const phone = (v.contact_person_phone || '');
                 const email = (v.contact_person_email || '').toLowerCase();
+                const allContactsMatch = contacts.some(c =>
+                    (c.name || '').toLowerCase().includes(query) ||
+                    (c.phone || '').toLowerCase().includes(query) ||
+                    (c.email || '').toLowerCase().includes(query)
+                );
                 const pin = (v.pincode || '');
                 const addrA = (v.address_option_a || v.client_address || '').toLowerCase();
                 const addrB = (v.address_option_b || v.location_address || '').toLowerCase();
                 const notes = (v.remarks || '').toLowerCase();
 
-                return bName.includes(query) || area.includes(query) || ref.includes(query) || person.includes(query) || phone.includes(query) || email.includes(query) || pin.includes(query) || addrA.includes(query) || addrB.includes(query) || notes.includes(query);
+                return bName.includes(query) || area.includes(query) || ref.includes(query) || person.includes(query) || phone.includes(query) || email.includes(query) || allContactsMatch || pin.includes(query) || addrA.includes(query) || addrB.includes(query) || notes.includes(query);
             });
         }
 
@@ -2410,12 +2472,17 @@
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
+            const contacts = getVisitContacts(v);
+            const contactNames = formatContactsSummary(contacts, 'name') || v.contact_person_name || '';
+            const contactPhones = formatContactsSummary(contacts, 'phone') || v.contact_person_phone || '';
+            const contactEmails = formatContactsSummary(contacts, 'email') || v.contact_person_email || '';
+
             return [
                 bName,
                 areaStr,
                 statusClean,
-                v.contact_person_name || '',
-                v.contact_person_phone || '',
+                contactNames,
+                contactPhones,
                 refStr,
                 v.remarks || '',
                 v.follow_up_date || (statusClean === 'Positive' ? 'Deal Finalized' : ''),
@@ -2424,7 +2491,7 @@
                 dateStr,
                 v.sales_rep_name || '',
                 v.employee_id || '',
-                v.contact_person_email || '',
+                contactEmails,
                 v.pincode || '',
                 addrA,
                 addrB,
@@ -2538,6 +2605,11 @@
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
+            const contacts = getVisitContacts(v);
+            const contactNames = formatContactsSummary(contacts, 'name') || v.contact_person_name || '';
+            const contactPhones = formatContactsSummary(contacts, 'phone') || v.contact_person_phone || '';
+            const contactEmails = formatContactsSummary(contacts, 'email') || v.contact_person_email || '';
+
             return [
                 escapeCsv(bName),
                 escapeCsv(areaStr),
@@ -2546,9 +2618,9 @@
                 escapeCsv(v.employee_id || ''),
                 escapeCsv(v.visit_time ? new Date(v.visit_time).toLocaleString() : ''),
                 escapeCsv(isCommon ? 'YES' : 'NO'),
-                escapeCsv(v.contact_person_name),
-                escapeCsv(v.contact_person_phone),
-                escapeCsv(v.contact_person_email || ''),
+                escapeCsv(contactNames),
+                escapeCsv(contactPhones),
+                escapeCsv(contactEmails),
                 escapeCsv(refStr),
                 escapeCsv(v.pincode || ''),
                 escapeCsv(v.address_option_a || v.client_address || ''),
@@ -2651,15 +2723,20 @@
             else if (statusClean === 'Follow-up Required') statusClean = 'Meet Again';
             else if (!statusClean) statusClean = 'Positive';
 
+            const contacts = getVisitContacts(v);
+            const contactNames = formatContactsSummary(contacts, 'name') || v.contact_person_name || '';
+            const contactPhones = formatContactsSummary(contacts, 'phone') || v.contact_person_phone || '';
+            const contactEmails = formatContactsSummary(contacts, 'email') || v.contact_person_email || '';
+
             return [
                 v.visit_time ? new Date(v.visit_time).toLocaleString() : '',
                 v.business_name || v.client_name || '',
                 areaStr,
                 statusClean,
                 isCommon ? 'YES (Multi-Rep Common Account)' : 'No',
-                v.contact_person_name || '',
-                v.contact_person_phone || '',
-                v.contact_person_email || '',
+                contactNames,
+                contactPhones,
+                contactEmails,
                 refStr,
                 v.pincode || '',
                 v.follow_up_date ? `${v.follow_up_date} at 11:30 AM` : (statusClean === 'Positive' ? 'Deal Finalized' : ''),
@@ -2724,8 +2801,9 @@
         if (!visit || !visit.follow_up_date) return '';
 
         const bName = visit.business_name || visit.client_name || 'Client';
-        const contactName = visit.contact_person_name || 'Client Contact';
-        const contactPhone = visit.contact_person_phone || '';
+        const contacts = getVisitContacts(visit);
+        const contactName = formatContactsSummary(contacts, 'name') || visit.contact_person_name || 'Client Contact';
+        const contactPhone = formatContactsSummary(contacts, 'phone') || visit.contact_person_phone || '';
         const repName = visit.sales_rep_name || 'Field Sales Rep';
         const remarks = visit.remarks || '';
         const address = visit.address_option_a || visit.address_option_b || visit.client_address || '';
@@ -2795,8 +2873,9 @@
         const start = `${dateStr}T113000`;
         const end = `${dateStr}T120000`;
         const bName = visit.business_name || visit.client_name || 'Client';
-        const contactName = visit.contact_person_name || '';
-        const phone = visit.contact_person_phone || '';
+        const contacts = getVisitContacts(visit);
+        const contactName = formatContactsSummary(contacts, 'name') || visit.contact_person_name || '';
+        const phone = formatContactsSummary(contacts, 'phone') || visit.contact_person_phone || '';
         const remarks = visit.remarks || '';
         const address = visit.address_option_a || visit.address_option_b || visit.client_address || '';
 
@@ -4298,8 +4377,12 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                                 ${isCommon ? '<span class="inline-block mt-0.5 text-[9px] bg-purple-600 text-white font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider">Common Account</span>' : ''}
                             </td>
                             <td class="p-2.5">
-                                <div class="font-medium text-slate-800">${escapeHtml(v.contact_person_name || '-')}</div>
-                                <div class="text-[10px] text-slate-500 font-mono">${escapeHtml(v.contact_person_phone || '')}</div>
+                                ${(getVisitContacts(v).length ? getVisitContacts(v) : [{ name: v.contact_person_name || '-', phone: v.contact_person_phone || '' }]).map(c => `
+                                    <div class="mb-1 last:mb-0">
+                                        <div class="font-medium text-slate-800">${escapeHtml(c.name || '-')}</div>
+                                        ${c.phone ? `<div class="text-[10px] text-slate-500 font-mono">${escapeHtml(c.phone)}</div>` : ''}
+                                    </div>
+                                `).join('')}
                             </td>
                             <td class="p-2.5 whitespace-nowrap">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isClosed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
@@ -4810,7 +4893,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
     // --------------------------------------------------------------------------
     // BUSINESS NAME DUPLICATION & COMMON ACCOUNT VALIDATION
     // --------------------------------------------------------------------------
-    async function checkBusinessNameDuplication(businessName) {
+    async function checkBusinessNameDuplication(businessName, excludeVisitId = null) {
         if (!businessName || !businessName.trim()) {
             return { isDuplicate: false, isCommon: false, existingVisit: null, otherRepNames: [] };
         }
@@ -4826,8 +4909,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             : ((State.visits && State.visits.length) ? State.visits : getLocalVisits());
         const currentRepId = State.currentUser?.id;
         const currentRepName = (State.currentUser?.name || '').toLowerCase();
+        const excl = excludeVisitId ? String(excludeVisitId).trim() : null;
 
         const matches = allLocal.filter(v => {
+            if (excl && String(v.id) === excl) return false;
             const existing = normalizeBusinessName(v.business_name || v.client_name);
             return existing === normalized;
         });
@@ -4866,6 +4951,107 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         }
 
         return { isDuplicate: false, isCommon: false, existingVisit: null, otherRepNames: [] };
+    }
+
+    // --------------------------------------------------------------------------
+    // SHARED MULTI-CONTACT FORM HELPERS ("Who Did You Meet?")
+    // --------------------------------------------------------------------------
+    function refreshExtraContactNumbers(container) {
+        if (!container) return;
+        const rows = container.querySelectorAll('[data-extra-contact-row="true"]');
+        rows.forEach((row, idx) => {
+            const label = row.querySelector('[data-person-number-label]');
+            if (label) label.textContent = `Person ${idx + 2}`;
+        });
+    }
+
+    function appendExtraContactRow(container, contactData = {}, shouldFocus = false) {
+        if (!container) return null;
+        const row = document.createElement('div');
+        row.setAttribute('data-extra-contact-row', 'true');
+        row.className = 'bg-white p-3 rounded-xl border border-slate-200 space-y-2.5 shadow-2xs';
+        row.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <span data-person-number-label class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">Person</span>
+                <button type="button" data-remove-contact class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-md transition-colors">
+                    <i data-lucide="trash-2" class="w-3 h-3"></i> Remove
+                </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[11px] text-slate-500 mb-0.5">Contact Person Name *</label>
+                    <input type="text" required placeholder="e.g. Priya Sharma" value="${escapeHtml(contactData.name || '')}"
+                        class="extra-contact-name w-full px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-500 mb-0.5">Contact Mobile Number *</label>
+                    <input type="tel" required placeholder="e.g. +91 98111 22334" value="${escapeHtml(contactData.phone || '')}"
+                        class="extra-contact-phone w-full px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+            </div>
+            <div>
+                <label class="block text-[11px] text-slate-500 mb-0.5">Contact Email ID <span class="text-slate-400 font-normal lowercase">(optional)</span></label>
+                <input type="email" placeholder="Optional" value="${escapeHtml(contactData.email || '')}"
+                    class="extra-contact-email w-full px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+        `;
+        row.querySelector('[data-remove-contact]')?.addEventListener('click', () => {
+            row.remove();
+            refreshExtraContactNumbers(container);
+        });
+        container.appendChild(row);
+        refreshExtraContactNumbers(container);
+        initLucideIcons();
+        if (shouldFocus) {
+            row.querySelector('.extra-contact-name')?.focus();
+        }
+        return row;
+    }
+
+    function populateExtraContacts(container, contacts = []) {
+        if (!container) return;
+        container.innerHTML = '';
+        if (!Array.isArray(contacts) || contacts.length <= 1) return;
+        contacts.slice(1).forEach(c => appendExtraContactRow(container, c, false));
+    }
+
+    function collectContactsFromForm(primaryIds, container) {
+        const primaryNameEl = document.getElementById(primaryIds.nameId);
+        const primaryPhoneEl = document.getElementById(primaryIds.phoneId);
+        const primaryEmailEl = document.getElementById(primaryIds.emailId);
+
+        const primaryName = safeStr(primaryNameEl?.value);
+        const primaryPhone = safeStr(primaryPhoneEl?.value);
+        const primaryEmail = safeStr(primaryEmailEl?.value);
+
+        if (!primaryName) {
+            return { error: 'Contact Person Name is required for Person 1.', focusEl: primaryNameEl };
+        }
+        if (!primaryPhone) {
+            return { error: 'Contact Mobile Number is required for Person 1.', focusEl: primaryPhoneEl };
+        }
+
+        const contacts = [{ name: primaryName, phone: primaryPhone, email: primaryEmail }];
+        if (container) {
+            const rows = Array.from(container.querySelectorAll('[data-extra-contact-row="true"]'));
+            for (let i = 0; i < rows.length; i++) {
+                const row = rows[i];
+                const nEl = row.querySelector('.extra-contact-name');
+                const pEl = row.querySelector('.extra-contact-phone');
+                const eEl = row.querySelector('.extra-contact-email');
+                const n = safeStr(nEl?.value);
+                const p = safeStr(pEl?.value);
+                const em = safeStr(eEl?.value);
+                if (!n) {
+                    return { error: `Contact Person Name is required for Person ${i + 2}.`, focusEl: nEl };
+                }
+                if (!p) {
+                    return { error: `Contact Mobile Number is required for Person ${i + 2}.`, focusEl: pEl };
+                }
+                contacts.push({ name: n, phone: p, email: em });
+            }
+        }
+        return { contacts };
     }
 
     async function validateBusinessNameUI(inputName, fromCard = false) {
@@ -4907,17 +5093,33 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 const vDate = check.existingVisit?.visit_time ? new Date(check.existingVisit.visit_time).toLocaleDateString('en-US', {
                     month: 'short', day: 'numeric', year: 'numeric'
                 }) : 'previously';
+                const existingId = check.existingVisit?.id || '';
                 detailsElem.innerHTML = `
                     <strong>"${escapeHtml(trimmed)}"</strong> has already been visited by you on <strong>${vDate}</strong>.<br>
-                    <span class="font-bold text-rose-800">Duplicate visits to the same business by the same sales rep are blocked in the ERP.</span>
+                    <span class="font-bold text-rose-800">Duplicate business names are not permitted. To add more people you met at this business, add them to the existing record:</span>
+                    ${existingId ? `
+                        <div class="mt-2">
+                            <button type="button" id="addPersonToExistingVisitBtn"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition-colors">
+                                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                                + Add Another Person to "${escapeHtml(trimmed)}"
+                            </button>
+                        </div>
+                    ` : ''}
                 `;
+                if (existingId) {
+                    document.getElementById('addPersonToExistingVisitBtn')?.addEventListener('click', (ev) => {
+                        ev.preventDefault();
+                        window.openEditVisitModal(existingId, ev, { addPerson: true });
+                    });
+                }
             }
             warningBox?.classList.remove('hidden');
             commonBanner?.classList.add('hidden');
             initLucideIcons();
 
             if (fromCard) {
-                alert(`⚠️ Duplicate Warning: You have already logged a visit for "${trimmed}". Duplicate entries by the same sales person are not permitted.`);
+                alert(`⚠️ Duplicate Business Name: "${trimmed}" already exists.\n\nDuplicate business names are not allowed, but you can click "+ Add Another Person" in the warning box to add more people to the existing business record.`);
             }
             return true;
         } else if (check.isCommon) {
@@ -5232,9 +5434,20 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             }
             const addressOptionB = safeStr(document.getElementById('addressOptionBInput')?.value);
             const visitTime = document.getElementById('visitTimeInput')?.value;
-            const contactPersonName = safeStr(document.getElementById('contactPersonNameInput')?.value);
-            const contactPersonPhone = safeStr(document.getElementById('contactPersonPhoneInput')?.value);
-            const contactPersonEmail = safeStr(document.getElementById('contactPersonEmailInput')?.value);
+            const additionalContactsContainer = document.getElementById('additionalContactsContainer');
+            const contactResult = collectContactsFromForm(
+                { nameId: 'contactPersonNameInput', phoneId: 'contactPersonPhoneInput', emailId: 'contactPersonEmailInput' },
+                additionalContactsContainer
+            );
+            if (contactResult.error) {
+                alert(contactResult.error);
+                contactResult.focusEl?.focus();
+                return;
+            }
+            const contacts = contactResult.contacts;
+            const contactPersonName = formatContactsSummary(contacts, 'name');
+            const contactPersonPhone = contacts[0]?.phone || '';
+            const contactPersonEmail = formatContactsSummary(contacts, 'email');
             const pincode = safeStr(document.getElementById('pincodeInput')?.value);
             
             const statusSelect = document.getElementById('meetingStatusSelect');
@@ -5276,7 +5489,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             // STRICT DUPLICATE BUSINESS NAME PREVENTION
             const isDuplicate = await validateBusinessNameUI(businessName, false);
             if (isDuplicate || State.isBusinessNameDuplicate) {
-                alert(`⛔ Submission Blocked: Duplicate Business Name!\n\nA visit for "${businessName}" already exists in the system.\n\nDuplicate business names are strictly not allowed. Please enter a unique business name.`);
+                alert(`⛔ Submission Blocked: Duplicate Business Name!\n\nA visit for "${businessName}" already exists in the system.\n\nDuplicate business names are strictly not allowed. Instead, click "+ Add Another Person" in the red warning box to add more people to "${businessName}".`);
                 const bInput = document.getElementById('businessNameInput');
                 bInput?.focus();
                 bInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -5306,6 +5519,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     contact_person_name: contactPersonName,
                     contact_person_phone: contactPersonPhone,
                     contact_person_email: contactPersonEmail,
+                    contacts: contacts,
                     pincode: pincode,
                     status: status,
                     follow_up_date: followUpDate,
@@ -5317,7 +5531,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     ocr_extracted_data: {
                         ...(State.extractedOcrData || {}),
                         area: area,
-                        reference_of: referenceOf
+                        reference_of: referenceOf,
+                        contacts: contacts
                     }
                 };
 
@@ -5446,6 +5661,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 // Cleanly reset duplicate warning & badge states
                 document.getElementById('businessNameStatusBadge')?.classList.add('hidden');
                 document.getElementById('duplicateBusinessWarning')?.classList.add('hidden');
+                const extraContactsBox = document.getElementById('additionalContactsContainer');
+                if (extraContactsBox) extraContactsBox.innerHTML = '';
                 const bInput = document.getElementById('businessNameInput');
                 if (bInput) {
                     bInput.classList.remove('border-rose-500', 'bg-rose-50/40', 'focus:ring-rose-500');
@@ -5480,6 +5697,13 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
                 submitBtnText.textContent = 'Submit Visit Record';
             }
+        });
+
+        // Add Another Person button for New Visit form
+        const addContactPersonBtn = document.getElementById('addContactPersonBtn');
+        const additionalContactsContainer = document.getElementById('additionalContactsContainer');
+        addContactPersonBtn?.addEventListener('click', () => {
+            appendExtraContactRow(additionalContactsContainer, {}, true);
         });
 
         // Live manual typing listener to instantly check & prevent duplicate business names
@@ -5627,7 +5851,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
         list.innerHTML = todayFollowups.map(visit => {
             const bName = visit.business_name || visit.client_name || 'Client';
-            const cleanPhone = (visit.contact_person_phone || '').replace(/[^\d+]/g, '');
+            const contacts = getVisitContacts(visit);
+            const primaryPhone = (contacts[0] && contacts[0].phone) || visit.contact_person_phone || '';
+            const cleanPhone = primaryPhone.replace(/[^\d+]/g, '');
+            const meetNames = formatContactsSummary(contacts, 'name') || visit.contact_person_name || 'Client';
             return `
                 <div class="bg-white rounded-xl p-3 border border-amber-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="flex items-center space-x-3">
@@ -5639,10 +5866,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                                 <span class="font-bold text-slate-900 text-sm">${escapeHtml(bName)}</span>
                                 <span class="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">11:30 AM Reminder</span>
                             </div>
-                            <div class="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                            <div class="text-xs text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
                                 <span>Rep: <strong>${escapeHtml(visit.sales_rep_name || 'Field Rep')}</strong></span>
                                 <span>•</span>
-                                <span>Meet: <strong>${escapeHtml(visit.contact_person_name || 'Client')}</strong></span>
+                                <span>Meet: <strong>${escapeHtml(meetNames)}</strong></span>
                             </div>
                         </div>
                     </div>
@@ -5790,30 +6017,74 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                         </div>
                     </div>
 
-                    <!-- 2. NAME OF PERSON & 3. PHONE NO -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                        <div class="bg-blue-50/50 p-3 rounded-xl border border-blue-100/70">
-                            <span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Name of Person</span>
-                            <span class="font-extrabold text-slate-800 text-sm block mt-0.5">${escapeHtml(visit.contact_person_name || 'N/A')}</span>
-                        </div>
-
-                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between">
-                            <div>
-                                <span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Phone No</span>
-                                <span class="font-bold text-slate-800 text-sm font-mono block mt-0.5">${escapeHtml(visit.contact_person_phone || 'N/A')}</span>
-                            </div>
-                            ${cleanPhone ? `
-                                <div class="flex items-center space-x-1">
-                                    <a href="tel:${cleanPhone}" class="p-2 bg-white text-blue-600 rounded-lg shadow-xs hover:bg-blue-600 hover:text-white transition-colors" title="Call">
-                                        <i data-lucide="phone" class="w-4 h-4"></i>
-                                    </a>
-                                    <a href="https://wa.me/${cleanPhone.replace('+', '')}" target="_blank" class="p-2 bg-white text-emerald-600 rounded-lg shadow-xs hover:bg-emerald-600 hover:text-white transition-colors" title="WhatsApp">
-                                        <i data-lucide="message-circle" class="w-4 h-4"></i>
-                                    </a>
+                    <!-- 2. NAME OF PERSON & 3. PHONE NO (Single or Multiple People) -->
+                    ${(() => {
+                        const visitContacts = getVisitContacts(visit);
+                        if (visitContacts.length > 1) {
+                            return `
+                                <div class="bg-blue-50/40 p-3 rounded-xl border border-blue-100/80 space-y-2 text-xs">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-slate-500 text-[10px] uppercase font-bold tracking-wider flex items-center gap-1">
+                                            <i data-lucide="users" class="w-3.5 h-3.5 text-blue-600"></i> Who Did You Meet?
+                                        </span>
+                                        <span class="text-[10px] font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">${visitContacts.length} People</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        ${visitContacts.map((c, idx) => {
+                                            const cPhone = (c.phone || '').replace(/[^\d+]/g, '');
+                                            return `
+                                                <div class="bg-white p-2.5 rounded-lg border border-slate-200/80 flex items-center justify-between gap-2">
+                                                    <div class="min-w-0">
+                                                        <span class="text-[9px] font-bold uppercase text-indigo-600 block">Person ${idx + 1}</span>
+                                                        <span class="font-extrabold text-slate-800 text-xs block truncate">${escapeHtml(c.name || 'N/A')}</span>
+                                                        <span class="font-bold text-slate-600 text-[11px] font-mono block">${escapeHtml(c.phone || 'N/A')}</span>
+                                                        ${c.email ? `<span class="text-[10px] text-slate-500 block truncate">${escapeHtml(c.email)}</span>` : ''}
+                                                    </div>
+                                                    ${cPhone ? `
+                                                        <div class="flex items-center space-x-1 flex-shrink-0">
+                                                            <a href="tel:${cPhone}" class="p-1.5 bg-slate-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-colors" title="Call ${escapeHtml(c.name || '')}">
+                                                                <i data-lucide="phone" class="w-3.5 h-3.5"></i>
+                                                            </a>
+                                                            <a href="https://wa.me/${cPhone.replace('+', '')}" target="_blank" class="p-1.5 bg-slate-50 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white transition-colors" title="WhatsApp ${escapeHtml(c.name || '')}">
+                                                                <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
+                                                            </a>
+                                                        </div>
+                                                    ` : ''}
+                                                </div>
+                                            `;
+                                        }).join('')}
+                                    </div>
                                 </div>
-                            ` : ''}
-                        </div>
-                    </div>
+                            `;
+                        }
+                        const single = visitContacts[0] || { name: visit.contact_person_name, phone: visit.contact_person_phone };
+                        const singleCleanPhone = (single.phone || '').replace(/[^\d+]/g, '');
+                        return `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                <div class="bg-blue-50/50 p-3 rounded-xl border border-blue-100/70">
+                                    <span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Name of Person</span>
+                                    <span class="font-extrabold text-slate-800 text-sm block mt-0.5">${escapeHtml(single.name || 'N/A')}</span>
+                                </div>
+
+                                <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Phone No</span>
+                                        <span class="font-bold text-slate-800 text-sm font-mono block mt-0.5">${escapeHtml(single.phone || 'N/A')}</span>
+                                    </div>
+                                    ${singleCleanPhone ? `
+                                        <div class="flex items-center space-x-1">
+                                            <a href="tel:${singleCleanPhone}" class="p-2 bg-white text-blue-600 rounded-lg shadow-xs hover:bg-blue-600 hover:text-white transition-colors" title="Call">
+                                                <i data-lucide="phone" class="w-4 h-4"></i>
+                                            </a>
+                                            <a href="https://wa.me/${singleCleanPhone.replace('+', '')}" target="_blank" class="p-2 bg-white text-emerald-600 rounded-lg shadow-xs hover:bg-emerald-600 hover:text-white transition-colors" title="WhatsApp">
+                                                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                            </a>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                    })()}
 
                     ${refDisplay ? `
                         <!-- REFERENCE OF -->
@@ -5918,7 +6189,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
     State.editVisitingCardBackFile = null;
     State.editOfficePhotoFile = null;
 
-    function openEditVisitModal(visitId, event) {
+    function openEditVisitModal(visitId, event, options = {}) {
         if (event) {
             try { event.stopPropagation(); } catch (e) {}
             try { event.preventDefault(); } catch (e) {}
@@ -5953,6 +6224,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const idInput = document.getElementById('editVisitId');
             if (idInput) idInput.value = visit.id;
 
+            document.getElementById('editDuplicateBusinessWarning')?.classList.add('hidden');
             const bNameInput = document.getElementById('editBusinessNameInput');
             if (bNameInput) bNameInput.value = visit.business_name || visit.client_name || '';
 
@@ -5975,14 +6247,31 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const timeInput = document.getElementById('editVisitTimeInput');
             if (timeInput) timeInput.value = dtValue;
 
+            const visitContacts = getVisitContacts(visit);
+            const firstContact = visitContacts[0] || {
+                name: visit.contact_person_name || '',
+                phone: visit.contact_person_phone || '',
+                email: visit.contact_person_email || ''
+            };
+
             const nameInput = document.getElementById('editContactPersonNameInput');
-            if (nameInput) nameInput.value = visit.contact_person_name || '';
+            if (nameInput) nameInput.value = firstContact.name || '';
 
             const phoneInput = document.getElementById('editContactPersonPhoneInput');
-            if (phoneInput) phoneInput.value = visit.contact_person_phone || '';
+            if (phoneInput) phoneInput.value = firstContact.phone || '';
 
             const emailInput = document.getElementById('editContactPersonEmailInput');
-            if (emailInput) emailInput.value = visit.contact_person_email || '';
+            if (emailInput) emailInput.value = firstContact.email || '';
+
+            const editExtraContainer = document.getElementById('editAdditionalContactsContainer');
+            populateExtraContacts(editExtraContainer, visitContacts);
+            if (options && options.addPerson) {
+                const newRow = appendExtraContactRow(editExtraContainer, {}, false);
+                setTimeout(() => {
+                    newRow?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    newRow?.querySelector('.extra-contact-name')?.focus();
+                }, 120);
+            }
 
             const pincodeInput = document.getElementById('editPincodeInput');
             if (pincodeInput) pincodeInput.value = visit.pincode || '';
@@ -6100,6 +6389,9 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
     function closeEditVisitModal() {
         const modal = document.getElementById('editVisitModal');
         if (modal) modal.classList.add('hidden');
+        const editExtra = document.getElementById('editAdditionalContactsContainer');
+        if (editExtra) editExtra.innerHTML = '';
+        document.getElementById('editDuplicateBusinessWarning')?.classList.add('hidden');
         State.editVisitingCardFrontFile = null;
         State.editVisitingCardBackFile = null;
         State.editOfficePhotoFile = null;
@@ -6108,6 +6400,28 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
     function setupEditVisitModal() {
         setupEditMeetingStatusSelect();
+
+        // Add Another Person button in Edit Visit Modal
+        const editAddBtn = document.getElementById('editAddContactPersonBtn');
+        const editExtraContainer = document.getElementById('editAdditionalContactsContainer');
+        editAddBtn?.addEventListener('click', () => {
+            appendExtraContactRow(editExtraContainer, {}, true);
+        });
+
+        // Duplicate Business Name guard while editing Business Name
+        const editBusinessInput = document.getElementById('editBusinessNameInput');
+        const editDupWarning = document.getElementById('editDuplicateBusinessWarning');
+        const checkEditDupUI = async () => {
+            const vid = document.getElementById('editVisitId')?.value || '';
+            const check = await checkBusinessNameDuplication(editBusinessInput?.value || '', vid);
+            if (check.isDuplicate) {
+                editDupWarning?.classList.remove('hidden');
+            } else {
+                editDupWarning?.classList.add('hidden');
+            }
+        };
+        editBusinessInput?.addEventListener('input', debounce(checkEditDupUI, 250));
+        editBusinessInput?.addEventListener('blur', checkEditDupUI);
 
         // Address Source Dropdown Controller for Edit Modal
         const editSourceSelect = document.getElementById('editAddressOptionASource');
@@ -6197,9 +6511,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             const businessName = safeStr(document.getElementById('editBusinessNameInput')?.value);
             const area = safeStr(document.getElementById('editAreaInput')?.value);
             const visitTime = document.getElementById('editVisitTimeInput')?.value;
-            const contactPersonName = safeStr(document.getElementById('editContactPersonNameInput')?.value);
-            const contactPersonPhone = safeStr(document.getElementById('editContactPersonPhoneInput')?.value);
-            const contactPersonEmail = safeStr(document.getElementById('editContactPersonEmailInput')?.value);
+            const editExtraContainer = document.getElementById('editAdditionalContactsContainer');
             const editPinElem = document.getElementById('editPincodeInput');
             const pincode = editPinElem ? editPinElem.value.trim() : undefined;
             const status = document.getElementById('editMeetingStatusSelect')?.value || 'Positive';
@@ -6220,6 +6532,14 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 return;
             }
 
+            const dupCheck = await checkBusinessNameDuplication(businessName, visitId);
+            if (dupCheck.isDuplicate) {
+                document.getElementById('editDuplicateBusinessWarning')?.classList.remove('hidden');
+                alert(`⛔ Duplicate Business Name Not Allowed!\n\nAnother visit for "${businessName}" already exists. You cannot duplicate a business name.`);
+                document.getElementById('editBusinessNameInput')?.focus();
+                return;
+            }
+
             if (!area) {
                 alert('⚠️ Area is mandatory!\n\nPlease enter the Area name before saving.');
                 document.getElementById('editAreaInput')?.focus();
@@ -6232,17 +6552,19 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 return;
             }
 
-            if (!contactPersonName) {
-                alert('Contact Person Name is required.');
-                document.getElementById('editContactPersonNameInput')?.focus();
+            const contactResult = collectContactsFromForm(
+                { nameId: 'editContactPersonNameInput', phoneId: 'editContactPersonPhoneInput', emailId: 'editContactPersonEmailInput' },
+                editExtraContainer
+            );
+            if (contactResult.error) {
+                alert(contactResult.error);
+                contactResult.focusEl?.focus();
                 return;
             }
-
-            if (!contactPersonPhone) {
-                alert('Contact Mobile Number is required.');
-                document.getElementById('editContactPersonPhoneInput')?.focus();
-                return;
-            }
+            const contacts = contactResult.contacts;
+            const contactPersonName = formatContactsSummary(contacts, 'name');
+            const contactPersonPhone = contacts[0]?.phone || '';
+            const contactPersonEmail = formatContactsSummary(contacts, 'email');
 
             if (status === 'Meet Again' && !followUpDate) {
                 alert('⚠️ Next Follow-up Date is required when status is "Meet Again"!\n\nPlease select the Next Follow-up Date.');
@@ -6267,6 +6589,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                     contact_person_name: contactPersonName,
                     contact_person_phone: contactPersonPhone,
                     contact_person_email: contactPersonEmail,
+                    contacts: contacts,
                     status: status,
                     follow_up_date: followUpDate,
                     remarks: remarks,
