@@ -181,6 +181,8 @@
             cleanStatus = 'Positive';
         } else if (v.status === 'Follow-up Required' || v.status === 'Meet Again') {
             cleanStatus = 'Meet Again';
+        } else if (v.status === 'To take appointment' || v.status === 'Take Appointment') {
+            cleanStatus = 'To take appointment';
         } else if (v.status === 'Negative') {
             cleanStatus = 'Negative';
         } else if (v.status) {
@@ -2183,6 +2185,9 @@
                 }
                 if (filters.status === 'Meet Again') {
                     return s === 'Meet Again' || s === 'Follow-up Required';
+                }
+                if (filters.status === 'To take appointment') {
+                    return s === 'To take appointment' || s === 'Take Appointment';
                 }
                 if (filters.status === 'Negative') {
                     return s === 'Negative';
@@ -5325,8 +5330,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
         function updateStatusDependentVisibility() {
             const val = select.value;
-            if (val === 'Positive') {
-                // UNLOCK follow-up date option for Positive (optional)
+            if (val === 'Positive' || val === 'To take appointment') {
+                // UNLOCK follow-up date option for Positive & To take appointment (optional)
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
@@ -5359,8 +5364,8 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
 
         function updateEditStatusDependentVisibility() {
             const val = select.value;
-            if (val === 'Positive') {
-                // UNLOCK follow-up date option for Positive (optional)
+            if (val === 'Positive' || val === 'To take appointment') {
+                // UNLOCK follow-up date option for Positive & To take appointment (optional)
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) {
                     followupInput.required = false;
@@ -5475,7 +5480,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             }
 
             if (!status) {
-                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, or Negative.');
+                alert('⚠️ Status is mandatory!\n\nPlease select a status: Positive, Meet Again, To take appointment, or Negative.');
                 statusSelect?.focus();
                 return;
             }
@@ -5836,7 +5841,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
         const todayStr = `${y}-${m}-${d}`;
 
         const todayFollowups = (State.visits || []).filter(v => {
-            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required' || (v.status === 'Positive' && v.follow_up_date);
+            const isFollowup = v.status === 'Meet Again' || v.status === 'Follow-up Required' || ((v.status === 'Positive' || v.status === 'To take appointment') && v.follow_up_date);
             return isFollowup && String(v.follow_up_date || '').startsWith(todayStr);
         });
 
@@ -5926,6 +5931,10 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
                 statusBadgeClass = 'bg-blue-50 text-blue-700 border border-blue-200';
                 statusIcon = 'clock';
                 displayStatus = 'Meet Again';
+            } else if (displayStatus === 'To take appointment' || displayStatus === 'Take Appointment') {
+                statusBadgeClass = 'bg-purple-50 text-purple-700 border border-purple-200';
+                statusIcon = 'calendar-check';
+                displayStatus = 'To take appointment';
             } else if (displayStatus === 'Negative') {
                 statusBadgeClass = 'bg-rose-50 text-rose-700 border border-rose-200';
                 statusIcon = 'x-circle';
@@ -6280,6 +6289,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             let cleanStatus = visit.status || 'Positive';
             if (cleanStatus === 'Successful Closed' || cleanStatus === 'Order in Pipeline') cleanStatus = 'Positive';
             else if (cleanStatus === 'Follow-up Required') cleanStatus = 'Meet Again';
+            else if (cleanStatus === 'Take Appointment') cleanStatus = 'To take appointment';
             
             const statusSelect = document.getElementById('editMeetingStatusSelect');
             if (statusSelect) statusSelect.value = cleanStatus;
@@ -6290,7 +6300,7 @@ CREATE POLICY "Public access to visit photos" ON storage.objects FOR ALL TO anon
             if (followupInput) {
                 followupInput.value = visit.follow_up_date || '';
             }
-            if (cleanStatus === 'Meet Again' || cleanStatus === 'Positive') {
+            if (cleanStatus === 'Meet Again' || cleanStatus === 'Positive' || cleanStatus === 'To take appointment') {
                 followupContainer?.classList.remove('hidden');
                 if (followupInput) followupInput.required = (cleanStatus === 'Meet Again');
             } else {
